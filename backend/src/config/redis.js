@@ -16,6 +16,11 @@ export const redisConnectionOptions = redisUrl
   ? {
       url: redisUrl,
       maxRetriesPerRequest: null, // Required by BullMQ
+      retryStrategy(times) {
+        if (process.env.NODE_ENV === 'test' || process.env.DISABLE_REDIS === 'true') return null;
+        if (times > 5) return null;
+        return Math.min(times * 100, 2000);
+      },
       ...(redisUrl.startsWith('rediss://') || redisUrl.includes('upstash.io') ? { tls: { rejectUnauthorized: false } } : {}),
     }
   : {
@@ -24,6 +29,11 @@ export const redisConnectionOptions = redisUrl
       ...(redisPassword && { password: redisPassword }),
       maxRetriesPerRequest: null, // Required by BullMQ
       enableReadyCheck: false,
+      retryStrategy(times) {
+        if (process.env.NODE_ENV === 'test' || process.env.DISABLE_REDIS === 'true') return null;
+        if (times > 5) return null;
+        return Math.min(times * 100, 2000);
+      },
       ...(isUpstash ? { tls: { rejectUnauthorized: false } } : {}),
     };
 
@@ -31,10 +41,10 @@ let redisClient = null;
 
 /**
  * Get or create Singleton IORedis connection instance.
- * Returns null if running in Native PostgreSQL mode.
+ * Returns null if running in Native PostgreSQL mode or Test mode.
  */
 export function getRedisClient() {
-  if (config.queue?.driver === 'postgres') {
+  if (config.queue?.driver === 'postgres' || process.env.NODE_ENV === 'test' || process.env.DISABLE_REDIS === 'true') {
     return null;
   }
 

@@ -19,6 +19,8 @@ jobs:
     env:
       DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/omnisync_test?schema=public'
       NODE_ENV: test
+      QUEUE_DRIVER: postgres
+      DISABLE_REDIS: 'true'
       JWT_SECRET: test_jwt_secret_32_chars_long_minimum
       ENCRYPTION_SECRET_KEY: test_encryption_secret_key_32_chars_
 
