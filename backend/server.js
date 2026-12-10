@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import express from 'express';
-import cors from 'cors';
+import { isOriginAllowed } from './src/config/env.js';
 import { checkDatabaseConnection } from './src/config/db.js';
 import { checkRedisConnection } from './src/config/redis.js';
 import { requestLogger } from './src/middlewares/requestLogger.js';
@@ -27,17 +27,20 @@ const PORT = process.env.PORT || 5000;
 // Enable reverse proxy support for Render, Vercel, Cloudflare, and Nginx
 app.set('trust proxy', 1);
 
-// VERY FIRST MIDDLEWARE: Universal CORS Handler (Must execute before Helmet & Rate Limiters)
+// VERY FIRST MIDDLEWARE: Allowlist CORS Handler (Must execute before Helmet & Rate Limiters)
 app.use((req, res, next) => {
   const origin = req.headers.origin;
 
-  if (origin) {
+  if (origin && isOriginAllowed(origin)) {
     res.setHeader('Access-Control-Allow-Origin', origin);
-  } else {
-    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
+    res.setHeader('Vary', 'Origin');
+  } else if (origin) {
+    if (req.method === 'OPTIONS') {
+      return res.status(403).end();
+    }
   }
 
-  res.setHeader('Access-Control-Allow-Credentials', 'true');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With, Accept, x-request-id');
 

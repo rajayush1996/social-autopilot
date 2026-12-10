@@ -21,6 +21,7 @@ import {
 import { validate } from '../middlewares/validate.js';
 import { connectAccountSchema } from '../validations/authValidation.js';
 import { authenticateJwt } from '../middlewares/auth.js';
+import { restrictToSuperAdmin } from '../middlewares/rbac.js';
 import { authLimiter } from '../middlewares/rateLimiter.js';
 
 const router = Router();
@@ -73,14 +74,14 @@ router.delete('/accounts/:id', authenticateJwt, disconnectAccount);
 router.get('/user/:id', authenticateJwt, getUserProfile);
 
 /**
- * PATCH /api/auth/user/:id/plan - Upgrade/Downgrade User Subscription Plan
+ * PATCH /api/auth/user/:id/plan - Upgrade/Downgrade User Subscription Plan (Super Admin only)
  */
-router.patch('/user/:id/plan', authenticateJwt, updateUserPlan);
+router.patch('/user/:id/plan', authenticateJwt, restrictToSuperAdmin, updateUserPlan);
 
 /**
- * PATCH /api/auth/user/:id/role - Update User Role (RBAC Mock helper)
+ * PATCH /api/auth/user/:id/role - Update User Role (Super Admin only)
  */
-router.patch('/user/:id/role', authenticateJwt, updateUserRole);
+router.patch('/user/:id/role', authenticateJwt, restrictToSuperAdmin, updateUserRole);
 
 /**
  * POST /api/auth/register - Register a new user

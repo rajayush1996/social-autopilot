@@ -1,6 +1,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
 import {
+  USER_ROLE,
+  ADMIN_ROLES,
   POST_STATUS,
   SOCIAL_PLATFORM,
   SOCIAL_POST_STATUS,
@@ -12,6 +14,15 @@ import {
 } from '../../src/config/constants.js';
 
 describe('Constants Module Unit Tests', () => {
+  it('should export immutable USER_ROLE and ADMIN_ROLES flags', () => {
+    assert.strictEqual(USER_ROLE.USER, 'USER');
+    assert.strictEqual(USER_ROLE.ADMIN, 'ADMIN');
+    assert.strictEqual(USER_ROLE.SUPER_ADMIN, 'SUPER_ADMIN');
+    assert.ok(Object.isFrozen(USER_ROLE), 'USER_ROLE should be frozen');
+    assert.deepStrictEqual(ADMIN_ROLES, ['ADMIN', 'SUPER_ADMIN']);
+    assert.ok(Object.isFrozen(ADMIN_ROLES), 'ADMIN_ROLES should be frozen');
+  });
+
   it('should export immutable POST_STATUS flags', () => {
     assert.strictEqual(POST_STATUS.DRAFT, 'DRAFT');
     assert.strictEqual(POST_STATUS.SCHEDULED, 'SCHEDULED');

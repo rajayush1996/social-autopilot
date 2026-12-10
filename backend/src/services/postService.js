@@ -93,7 +93,19 @@ export class PostService {
    * Create a new post in DB, enqueue to BullMQ/Worker, and invalidate cache.
    */
   static async createPost(payload) {
-    const { userId, content, mediaUrls = [], mediaType = null, targetPlatforms, targetAccountIds = [], scheduledAt, publishNow = false, aiGenerated = false, aiPrompt = null } = payload;
+    const {
+      userId,
+      content,
+      mediaUrls = [],
+      mediaType = null,
+      targetPlatforms,
+      targetAccountIds = [],
+      scheduledAt,
+      publishNow = false,
+      aiGenerated = false,
+      aiPrompt = null,
+      tone = null,
+    } = payload;
 
     const parseScheduledDate = scheduledAt ? new Date(scheduledAt) : null;
     let initialStatus = POST_STATUS.DRAFT;
@@ -127,10 +139,12 @@ export class PostService {
         mediaUrls,
         mediaType,
         targetPlatforms,
+        targetAccountIds,
         status: initialStatus,
         scheduledAt: parseScheduledDate,
         aiGenerated,
         aiPrompt,
+        ...(tone && { tone }),
       },
     });
 

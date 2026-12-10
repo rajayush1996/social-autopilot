@@ -71,7 +71,7 @@ describe('📝 Post Edit & Save (PATCH/DELETE) Unit Tests', () => {
       assert.strictEqual(passedPostId, 'test-post-uuid-1234');
       assert.strictEqual(passedUserId, 'test-user-999');
       assert.strictEqual(passedUpdateData.content, 'Updated viral hook and new caption!');
-      assert.deepStrictEqual(passedUpdateData.platforms, ['LINKEDIN', 'INSTAGRAM']);
+      assert.deepStrictEqual(passedUpdateData.targetPlatforms, ['LINKEDIN', 'INSTAGRAM']);
       assert.strictEqual(responseStatus, 200);
       assert.strictEqual(responseBody.success, true);
       assert.strictEqual(responseBody.data.post.content, 'Updated viral hook and new caption!');

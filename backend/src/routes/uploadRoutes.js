@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import multer from 'multer';
 import { uploadFile } from '../controllers/uploadController.js';
+import { authenticateJwt } from '../middlewares/auth.js';
 
 const router = Router();
 
@@ -23,6 +24,6 @@ const upload = multer({
 /**
  * POST /api/upload - Direct Image and Video Upload Endpoint
  */
-router.post('/', upload.single('file'), uploadFile);
+router.post('/', authenticateJwt, upload.single('file'), uploadFile);
 
 export default router;

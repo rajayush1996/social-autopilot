@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { AI_TONE } from '../config/constants.js';
 
 /**
  * Validation schema for POST /api/posts/ai-generate
@@ -42,10 +43,14 @@ export const createPostSchema = {
       mediaUrls: z.array(z.string()).optional(),
       mediaType: z.string().nullable().optional(),
       targetPlatforms: z.array(z.string()).optional(),
+      targetAccountIds: z.array(z.string()).optional(),
       scheduledAt: z.union([z.string(), z.null()]).optional(),
       publishNow: z.boolean().optional(),
       aiGenerated: z.boolean().optional(),
       aiPrompt: z.string().optional(),
+      firstComment: z.string().optional(),
+      autoLike: z.boolean().optional(),
+      tone: z.enum(Object.values(AI_TONE)).nullable().optional(),
     })
     .superRefine((data, ctx) => {
       const isPublishNow = Boolean(data.publishNow);

@@ -40,4 +40,21 @@ test('createPostSchema Validation Rules', async (t) => {
     const result = createPostSchema.body.safeParse(payload);
     assert.strictEqual(result.success, true);
   });
+
+  await t.test('preserves targetAccountIds, firstComment, autoLike, and tone without stripping', () => {
+    const payload = {
+      content: 'Multi-target post content',
+      publishNow: true,
+      targetPlatforms: ['LINKEDIN', 'INSTAGRAM'],
+      targetAccountIds: ['acc-1', 'acc-2'],
+      firstComment: 'Check the link below!',
+      autoLike: false,
+      tone: 'STORYTELLING',
+    };
+    const parsed = createPostSchema.body.parse(payload);
+    assert.deepStrictEqual(parsed.targetAccountIds, ['acc-1', 'acc-2']);
+    assert.strictEqual(parsed.firstComment, 'Check the link below!');
+    assert.strictEqual(parsed.autoLike, false);
+    assert.strictEqual(parsed.tone, 'STORYTELLING');
+  });
 });

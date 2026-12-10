@@ -17,8 +17,11 @@ test('SocketServerManager - Client connection & account_status_changed event emi
     clientSocket.on('connect', () => {
       assert.ok(clientSocket.id, 'Socket client should have a valid socket ID on connection');
 
-      // Trigger socket event emission from service
-      socketManager.emitAccountStatusChange({ userId: 'test-user-123', platform: 'LINKEDIN', action: 'CONNECTED' });
+      // Join user room before expecting room-scoped event
+      clientSocket.emit(SOCKET_EVENTS.JOIN_USER_ROOM, 'test-user-123');
+      setTimeout(() => {
+        socketManager.emitAccountStatusChange({ userId: 'test-user-123', platform: 'LINKEDIN', action: 'CONNECTED' });
+      }, 25);
     });
 
     clientSocket.on(SOCKET_EVENTS.ACCOUNT_STATUS_CHANGED, (data) => {

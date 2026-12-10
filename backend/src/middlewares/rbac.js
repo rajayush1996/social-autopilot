@@ -1,6 +1,7 @@
 import { prisma } from '../config/db.js';
 import { ApiError } from '../utils/ApiError.js';
 import { catchAsync } from '../utils/responseHandler.js';
+import { ADMIN_ROLES } from '../config/constants.js';
 
 /**
  * Middleware: Role-Based Access Control (RBAC)
@@ -18,7 +19,7 @@ export const restrictToSuperAdmin = catchAsync(async (req, res, next) => {
     role = user?.role;
   }
 
-  if (!role || (role.toUpperCase() !== 'SUPER_ADMIN' && role.toUpperCase() !== 'ADMIN')) {
+  if (!role || !ADMIN_ROLES.includes(role.toUpperCase())) {
     throw ApiError.forbidden('Access Denied: Only Super Admin can perform this action.');
   }
 

@@ -1,6 +1,7 @@
 import { catchAsync, successResponse } from '../utils/responseHandler.js';
 import { HttpStatus } from '../utils/httpStatus.js';
 import { ApiError } from '../utils/ApiError.js';
+import { ADMIN_ROLES } from '../config/constants.js';
 import AuthService from '../services/authService.js';
 import UserService from '../services/userService.js';
 import SocialAccountService from '../services/socialAccountService.js';
@@ -85,6 +86,11 @@ export const disconnectAccount = catchAsync(async (req, res) => {
     throw ApiError.notFound(`Social account with ID or platform "${id}" not found.`);
   }
 
+  const isAdmin = ADMIN_ROLES.includes(req.user?.role?.toUpperCase());
+  if (req.user?.id && account.userId !== req.user.id && !isAdmin) {
+    throw ApiError.forbidden('Access Denied: You do not have permission to disconnect this social account.');
+  }
+
   const updatedAccount = await SocialAccountService.disconnectAccount(account.id);
   emitAccountStatusChange({
     userId: account.userId,
@@ -143,7 +149,15 @@ export const getMe = catchAsync(async (req, res) => {
  */
 export const getUserProfile = catchAsync(async (req, res) => {
   const id = req.params.id === 'me' ? (req.user?.id || 'default-user-id') : req.params.id;
+  const isAdmin = ADMIN_ROLES.includes(req.user?.role?.toUpperCase());
+  if (req.user?.id && id !== req.user.id && !isAdmin) {
+    throw ApiError.forbidden('Access Denied: You can only view your own profile.');
+  }
   const user = await UserService.ensureUserExists(id);
+  if (user && typeof user === 'object') {
+    const { password, ...safeUser } = user;
+    return successResponse(res, HttpStatus.OK, 'User profile retrieved successfully.', { user: safeUser });
+  }
   return successResponse(res, HttpStatus.OK, 'User profile retrieved successfully.', { user });
 });
 

@@ -110,4 +110,36 @@ export const config = {
   },
 };
 
+/**
+ * Returns the configured CORS origin allowlist from CLIENT_URL, FRONTEND_URL, and CORS_ORIGINS.
+ */
+export function getAllowedOrigins() {
+  const raw = [config.clientUrl, config.frontendUrl, process.env.CORS_ORIGINS]
+    .filter(Boolean)
+    .join(',');
+  return Array.from(
+    new Set(
+      raw
+        .split(',')
+        .map((o) => o.trim().replace(/\/$/, ''))
+        .filter(Boolean)
+    )
+  );
+}
+
+/**
+ * Validates whether an incoming HTTP/Socket Origin header is permitted.
+ */
+export function isOriginAllowed(origin) {
+  if (!origin) return true;
+  const normalized = origin.trim().replace(/\/$/, '');
+  const allowed = getAllowedOrigins();
+  if (allowed.includes(normalized)) return true;
+
+  if (config.env !== 'production') {
+    return /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(normalized);
+  }
+  return false;
+}
+
 export default config;

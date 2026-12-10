@@ -1,5 +1,6 @@
 import { Server } from 'socket.io';
 import { prisma } from '../config/db.js';
+import { isOriginAllowed } from '../config/env.js';
 import logger from '../utils/logger.js';
 
 export const SOCKET_EVENTS = Object.freeze({
@@ -35,7 +36,10 @@ export class SocketServerManager {
 
     this.io = new Server(httpServer, {
       cors: {
-        origin: true,
+        origin: (origin, callback) => {
+          if (isOriginAllowed(origin)) return callback(null, true);
+          return callback(new Error('CORS origin not allowed'));
+        },
         methods: ['GET', 'POST'],
         credentials: true,
       },
@@ -206,8 +210,9 @@ export class SocketServerManager {
 
     if (userId) {
       this.io.to(`user_${userId}`).emit(SOCKET_EVENTS.ACCOUNT_STATUS_CHANGED, payload);
+    } else {
+      this.io.emit(SOCKET_EVENTS.ACCOUNT_STATUS_CHANGED, payload);
     }
-    this.io.emit(SOCKET_EVENTS.ACCOUNT_STATUS_CHANGED, payload);
 
     // If disconnected, broadcast realtime notification toast to the user
     if (resolvedAction === 'DISCONNECTED') {
@@ -237,8 +242,9 @@ export class SocketServerManager {
 
     if (userId) {
       this.io.to(`user_${userId}`).emit(SOCKET_EVENTS.POST_STATUS_CHANGED, payload);
+    } else {
+      this.io.emit(SOCKET_EVENTS.POST_STATUS_CHANGED, payload);
     }
-    this.io.emit(SOCKET_EVENTS.POST_STATUS_CHANGED, payload);
   }
 
   /**

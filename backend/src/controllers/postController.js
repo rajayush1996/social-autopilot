@@ -3,7 +3,15 @@ import config from '../config/env.js';
 import { catchAsync, successResponse } from '../utils/responseHandler.js';
 import { HttpStatus } from '../utils/httpStatus.js';
 import { ApiError } from '../utils/ApiError.js';
-import { POST_STATUS, SOCIAL_PLATFORM, IMAGE_ASPECT_RATIO } from '../config/constants.js';
+import {
+  POST_STATUS,
+  SOCIAL_PLATFORM,
+  IMAGE_ASPECT_RATIO,
+  ACTIVE_LIVE_PLATFORMS,
+  SUPER_ADMIN_PLATFORMS,
+  USER_ROLE,
+  ADMIN_ROLES,
+} from '../config/constants.js';
 import logger from '../utils/logger.js';
 import { generatePostContent, optimizePostForPlatforms, enhancePrompt } from '../services/aiService.js';
 import { enqueuePostJob, removePostJob } from '../queues/postQueue.js';
@@ -22,13 +30,12 @@ import { prisma } from '../config/db.js';
 import { defaultLinkedinAdapter } from '../services/social/linkedinService.js';
 import ImageService from '../services/ai/imageService.js';
 import { extractBrandFromContent } from '../utils/brandExtractor.js';
-import { ACTIVE_LIVE_PLATFORMS, SUPER_ADMIN_PLATFORMS } from '../config/constants.js';
 
 /**
  * Helper: Retrieve allowed platforms for a user based on role and plan matrix.
  */
 async function getUserAllowedPlatforms(user) {
-  const isSuperAdmin = user.role?.toUpperCase() === 'SUPER_ADMIN';
+  const isSuperAdmin = user.role?.toUpperCase() === USER_ROLE.SUPER_ADMIN;
   let allowed = isSuperAdmin ? [...SUPER_ADMIN_PLATFORMS] : [...ACTIVE_LIVE_PLATFORMS];
 
   let platformStatusMatrix = {};
@@ -191,10 +198,12 @@ export const createPost = catchAsync(async (req, res) => {
     mediaUrls = [],
     mediaType,
     targetPlatforms = ['LINKEDIN'],
+    targetAccountIds = [],
     scheduledAt,
     publishNow = false,
     aiGenerated = false,
     aiPrompt,
+    tone,
     firstComment,
     autoLike,
   } = req.body;
@@ -257,10 +266,12 @@ export const createPost = catchAsync(async (req, res) => {
     mediaUrls,
     mediaType: resolvedMediaType,
     targetPlatforms: formattedPlatforms,
+    targetAccountIds,
     scheduledAt,
     publishNow,
     aiGenerated,
     aiPrompt: finalAiPrompt,
+    tone,
   });
 
   return successResponse(
@@ -284,7 +295,7 @@ export const createPost = catchAsync(async (req, res) => {
 export const listPosts = catchAsync(async (req, res) => {
   const { page = 1, limit = 10, status, platform, userId: targetUserIdParam } = req.query;
   const userId = req.user.id;
-  const isAdmin = req.user.role === 'ADMIN';
+  const isAdmin = ADMIN_ROLES.includes(req.user?.role?.toUpperCase());
 
   const result = await PostService.listPosts({
     userId,
@@ -304,8 +315,9 @@ export const listPosts = catchAsync(async (req, res) => {
  */
 export const getPostById = catchAsync(async (req, res) => {
   const { id } = req.params;
+  const isAdmin = ADMIN_ROLES.includes(req.user?.role?.toUpperCase());
 
-  const post = await PostService.findPostById(id);
+  const post = await PostService.findPostById(id, isAdmin ? undefined : req.user?.id);
 
   if (!post) {
     throw ApiError.notFound(`Post with ID "${id}" not found.`);
@@ -319,8 +331,9 @@ export const getPostById = catchAsync(async (req, res) => {
  */
 export const cancelScheduledPost = catchAsync(async (req, res) => {
   const { id } = req.params;
+  const isAdmin = ADMIN_ROLES.includes(req.user?.role?.toUpperCase());
 
-  const post = await PostService.findPostById(id);
+  const post = await PostService.findPostById(id, isAdmin ? undefined : req.user?.id);
   if (!post) {
     throw ApiError.notFound(`Post with ID "${id}" not found.`);
   }
@@ -485,16 +498,38 @@ export const approvePostViaEmail = async (req, res) => {
 export const updatePost = catchAsync(async (req, res) => {
   const { id } = req.params;
   const userId = req.user.id;
-  const { content, platforms, mediaUrl, mediaType, scheduledAt, status, tone, targetUrl } = req.body;
+  const {
+    content,
+    targetPlatforms,
+    platforms,
+    mediaUrls,
+    mediaUrl,
+    mediaType,
+    targetAccountIds,
+    scheduledAt,
+    status,
+    tone,
+  } = req.body;
 
   const updateData = {};
   if (content !== undefined) updateData.content = content;
-  if (platforms !== undefined) updateData.platforms = Array.isArray(platforms) ? platforms : [platforms];
-  if (mediaUrl !== undefined) updateData.mediaUrl = mediaUrl;
+  const resolvedPlatforms = targetPlatforms !== undefined ? targetPlatforms : platforms;
+  if (resolvedPlatforms !== undefined) {
+    updateData.targetPlatforms = (Array.isArray(resolvedPlatforms) ? resolvedPlatforms : [resolvedPlatforms]).map((p) =>
+      String(p).toUpperCase()
+    );
+  }
+  if (mediaUrls !== undefined) {
+    updateData.mediaUrls = Array.isArray(mediaUrls) ? mediaUrls : [mediaUrls];
+  } else if (mediaUrl !== undefined) {
+    updateData.mediaUrls = mediaUrl ? [mediaUrl] : [];
+  }
   if (mediaType !== undefined) updateData.mediaType = mediaType;
+  if (targetAccountIds !== undefined) {
+    updateData.targetAccountIds = Array.isArray(targetAccountIds) ? targetAccountIds : [targetAccountIds];
+  }
   if (status !== undefined) updateData.status = status;
   if (tone !== undefined) updateData.tone = tone;
-  if (targetUrl !== undefined) updateData.targetUrl = targetUrl;
 
   if (scheduledAt !== undefined) {
     const scheduledDate = new Date(scheduledAt);
@@ -505,8 +540,7 @@ export const updatePost = catchAsync(async (req, res) => {
         const existingPost = await PostService.findPostById(id, userId);
         if (existingPost && existingPost.status === POST_STATUS.SCHEDULED) {
           await removePostJob(id);
-          const delayMs = Math.max(0, scheduledDate.getTime() - Date.now());
-          await enqueuePostJob(id, delayMs);
+          await enqueuePostJob({ postId: id, scheduledAt: scheduledDate });
         }
       } catch (queueErr) {
         logger.warn(`[updatePost] Queue adjustment skipped for post ${id}: ${queueErr.message}`);

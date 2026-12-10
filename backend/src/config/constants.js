@@ -3,6 +3,17 @@
  * Freezes status enums and platform keys to prevent magic string typos across the codebase.
  */
 
+export const USER_ROLE = Object.freeze({
+  USER: 'USER',
+  ADMIN: 'ADMIN',
+  SUPER_ADMIN: 'SUPER_ADMIN',
+});
+
+export const ADMIN_ROLES = Object.freeze([
+  USER_ROLE.ADMIN,
+  USER_ROLE.SUPER_ADMIN,
+]);
+
 export const SOCIAL_PLATFORM = Object.freeze({
   LINKEDIN: 'LINKEDIN',
   INSTAGRAM: 'INSTAGRAM',
@@ -50,6 +61,7 @@ export const AI_TONE = Object.freeze({
   EDUCATIONAL: 'EDUCATIONAL',
   PROMOTIONAL: 'PROMOTIONAL',
   HUMOROUS: 'HUMOROUS',
+  STORYTELLING: 'STORYTELLING',
 });
 
 export const QUEUE_CONFIG = Object.freeze({
@@ -111,6 +123,8 @@ export const IMAGE_PROVIDER = Object.freeze({
 });
 
 export default {
+  USER_ROLE,
+  ADMIN_ROLES,
   SOCIAL_PLATFORM,
   POST_STATUS,
   SOCIAL_POST_STATUS,
