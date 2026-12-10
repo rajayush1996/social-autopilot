@@ -3,6 +3,27 @@
  * Freezes status enums and platform keys to prevent magic string typos across the codebase.
  */
 
+export const ENVIRONMENT = Object.freeze({
+  DEVELOPMENT: 'development',
+  PRODUCTION: 'production',
+  TEST: 'test',
+});
+
+export const QUEUE_DRIVER = Object.freeze({
+  REDIS: 'redis',
+  POSTGRES: 'postgres',
+});
+
+export const MEDIA_TYPE = Object.freeze({
+  IMAGE: 'IMAGE',
+  VIDEO: 'VIDEO',
+});
+
+export const DISCONNECT_REASON = Object.freeze({
+  TOKEN_INVALID: 'TOKEN_INVALID',
+  TOKEN_EXPIRED: 'TOKEN_EXPIRED',
+});
+
 export const USER_ROLE = Object.freeze({
   USER: 'USER',
   ADMIN: 'ADMIN',
@@ -67,7 +88,31 @@ export const AI_TONE = Object.freeze({
 export const QUEUE_CONFIG = Object.freeze({
   POST_QUEUE_NAME: 'social-post-queue',
   PUBLISH_JOB_NAME: 'publish-post-job',
+  LINKEDIN_AUTO_LIKE_JOB_NAME: 'linkedin-auto-like-job',
+  LINKEDIN_FIRST_COMMENT_JOB_NAME: 'linkedin-first-comment-job',
 });
+
+export const LINKEDIN_SAFETY_SHIELD = Object.freeze({
+  MAX_DAILY_AUTO_LIKES: 10,
+  MAX_DAILY_AUTO_COMMENTS: 12,
+  WINDOW_MS: 24 * 60 * 60 * 1000,
+  LIKE_MIN_DELAY_MS: 35000,
+  LIKE_JITTER_RANGE_MS: 30000,
+  COMMENT_MIN_DELAY_MS: 4500,
+  COMMENT_JITTER_RANGE_MS: 5000,
+  AUTO_LIKE_LOG_MARKER: 'auto_like_posted',
+  FIRST_COMMENT_LOG_MARKER: 'first_comment_posted',
+  DEFAULT_REACTION_TYPE: 'LIKE',
+});
+
+export const TOKEN_INVALID_KEYWORDS = Object.freeze([
+  '401',
+  '403',
+  'unauthorized',
+  'invalid',
+  'expired',
+  'revoked',
+]);
 
 export const UPLOAD_CONFIG = Object.freeze({
   MAX_FILE_SIZE_BYTES: 100 * 1024 * 1024, // 100 MB
@@ -123,6 +168,10 @@ export const IMAGE_PROVIDER = Object.freeze({
 });
 
 export default {
+  ENVIRONMENT,
+  QUEUE_DRIVER,
+  MEDIA_TYPE,
+  DISCONNECT_REASON,
   USER_ROLE,
   ADMIN_ROLES,
   SOCIAL_PLATFORM,
@@ -130,6 +179,8 @@ export default {
   SOCIAL_POST_STATUS,
   AI_TONE,
   QUEUE_CONFIG,
+  LINKEDIN_SAFETY_SHIELD,
+  TOKEN_INVALID_KEYWORDS,
   UPLOAD_CONFIG,
   TARGET_PLATFORM,
   PLATFORM_IMAGE_DIMENSIONS,

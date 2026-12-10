@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import express from 'express';
 import { isOriginAllowed } from './src/config/env.js';
+import { QUEUE_DRIVER } from './src/config/constants.js';
 import { checkDatabaseConnection } from './src/config/db.js';
 import { checkRedisConnection } from './src/config/redis.js';
 import { requestLogger } from './src/middlewares/requestLogger.js';
@@ -167,7 +168,7 @@ server.listen(PORT, async () => {
   // Database and Redis connection checks & Super Admin auto-seed
   await checkDatabaseConnection();
   await seedSuperAdmin();
-  if (process.env.QUEUE_DRIVER === 'redis' || (!process.env.QUEUE_DRIVER && process.env.REDIS_URL)) {
+  if (process.env.QUEUE_DRIVER === QUEUE_DRIVER.REDIS || (!process.env.QUEUE_DRIVER && process.env.REDIS_URL)) {
     await checkRedisConnection();
   }
 

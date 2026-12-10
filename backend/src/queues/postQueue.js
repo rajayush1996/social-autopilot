@@ -1,6 +1,6 @@
 import { Queue } from 'bullmq';
 import { redisConnectionOptions } from '../config/redis.js';
-import { QUEUE_CONFIG } from '../config/constants.js';
+import { QUEUE_CONFIG, QUEUE_DRIVER } from '../config/constants.js';
 import logger from '../utils/logger.js';
 import QueueManager from './queueManager.js';
 
@@ -14,7 +14,7 @@ let _postQueue = null;
  * BullMQ Queue Instance for Social Media Post Publishing (Lazy Loaded for Redis Mode).
  */
 export function getPostQueue() {
-  if (!_postQueue && (config.queue?.driver === 'redis')) {
+  if (!_postQueue && (config.queue?.driver === QUEUE_DRIVER.REDIS)) {
     _postQueue = new Queue(POST_QUEUE_NAME, {
       connection: redisConnectionOptions,
       defaultJobOptions: {

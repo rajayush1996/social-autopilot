@@ -1,6 +1,7 @@
 import Redis from 'ioredis';
 import logger from '../utils/logger.js';
 import config from './env.js';
+import { ENVIRONMENT, QUEUE_DRIVER } from './constants.js';
 
 const redisUrl = config.redis.url;
 const redisHost = config.redis.host;
@@ -17,7 +18,7 @@ export const redisConnectionOptions = redisUrl
       url: redisUrl,
       maxRetriesPerRequest: null, // Required by BullMQ
       retryStrategy(times) {
-        if (process.env.NODE_ENV === 'test' || process.env.DISABLE_REDIS === 'true') return null;
+        if (process.env.NODE_ENV === ENVIRONMENT.TEST || process.env.DISABLE_REDIS === 'true') return null;
         if (times > 5) return null;
         return Math.min(times * 100, 2000);
       },
@@ -30,7 +31,7 @@ export const redisConnectionOptions = redisUrl
       maxRetriesPerRequest: null, // Required by BullMQ
       enableReadyCheck: false,
       retryStrategy(times) {
-        if (process.env.NODE_ENV === 'test' || process.env.DISABLE_REDIS === 'true') return null;
+        if (process.env.NODE_ENV === ENVIRONMENT.TEST || process.env.DISABLE_REDIS === 'true') return null;
         if (times > 5) return null;
         return Math.min(times * 100, 2000);
       },
@@ -44,7 +45,7 @@ let redisClient = null;
  * Returns null if running in Native PostgreSQL mode or Test mode.
  */
 export function getRedisClient() {
-  if (config.queue?.driver === 'postgres' || process.env.NODE_ENV === 'test' || process.env.DISABLE_REDIS === 'true') {
+  if (config.queue?.driver === QUEUE_DRIVER.POSTGRES || process.env.NODE_ENV === ENVIRONMENT.TEST || process.env.DISABLE_REDIS === 'true') {
     return null;
   }
 
@@ -75,7 +76,7 @@ export function getRedisClient() {
  * Health check helper to verify Redis server connection.
  */
 export async function checkRedisConnection() {
-  if (config.queue?.driver === 'postgres') {
+  if (config.queue?.driver === QUEUE_DRIVER.POSTGRES) {
     logger.info('🛡️ Redis Connection Check Skipped (Running in Native PostgreSQL Mode).');
     return false;
   }

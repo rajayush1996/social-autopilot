@@ -6,6 +6,7 @@ import { ApiError } from '../utils/ApiError.js';
 import {
   POST_STATUS,
   SOCIAL_PLATFORM,
+  MEDIA_TYPE,
   IMAGE_ASPECT_RATIO,
   ACTIVE_LIVE_PLATFORMS,
   SUPER_ADMIN_PLATFORMS,
@@ -197,7 +198,7 @@ export const createPost = catchAsync(async (req, res) => {
     content,
     mediaUrls = [],
     mediaType,
-    targetPlatforms = ['LINKEDIN'],
+    targetPlatforms = [SOCIAL_PLATFORM.LINKEDIN],
     targetAccountIds = [],
     scheduledAt,
     publishNow = false,
@@ -218,9 +219,9 @@ export const createPost = catchAsync(async (req, res) => {
   if (!resolvedMediaType && mediaUrls.length > 0) {
     const firstUrl = mediaUrls[0].toLowerCase();
     if (firstUrl.endsWith('.mp4') || firstUrl.endsWith('.mov') || firstUrl.includes('/video/upload/')) {
-      resolvedMediaType = 'VIDEO';
+      resolvedMediaType = MEDIA_TYPE.VIDEO;
     } else {
-      resolvedMediaType = 'IMAGE';
+      resolvedMediaType = MEDIA_TYPE.IMAGE;
     }
   }
 
@@ -628,7 +629,7 @@ export const regeneratePostImage = catchAsync(async (req, res) => {
 
   const updatedPost = await PostService.updatePost(id, userId, {
     mediaUrls: [visualRes.imageUrl],
-    mediaType: 'IMAGE',
+    mediaType: MEDIA_TYPE.IMAGE,
   });
 
   return successResponse(res, HttpStatus.OK, 'AI Visual Graphic generated successfully!', {

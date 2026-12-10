@@ -2,7 +2,16 @@ import { Worker } from 'bullmq';
 import { POST_QUEUE_NAME } from '../queues/postQueue.js';
 import { redisConnectionOptions } from '../config/redis.js';
 import { prisma } from '../config/db.js';
-import { POST_STATUS, SOCIAL_PLATFORM, SOCIAL_POST_STATUS } from '../config/constants.js';
+import {
+  POST_STATUS,
+  SOCIAL_PLATFORM,
+  SOCIAL_POST_STATUS,
+  QUEUE_CONFIG,
+  LINKEDIN_SAFETY_SHIELD,
+  TOKEN_INVALID_KEYWORDS,
+  DISCONNECT_REASON,
+} from '../config/constants.js';
+import QueueManager from '../queues/queueManager.js';
 import SocialAdapterFactory from '../services/social/socialAdapterFactory.js';
 import { getValidAccessToken } from '../services/auth/tokenManager.js';
 import socketManager from '../services/socketService.js';
@@ -16,6 +25,88 @@ import { generateSmartFirstComment } from '../services/aiService.js';
 import FeatureConfigService from '../services/featureConfigService.js';
 import fs from 'fs';
 import path from 'path';
+
+/**
+ * Count recent LinkedIn Tri-Shield engagement actions scoped to a single account (or user fallback).
+ */
+async function countDailyLinkedInActions({ socialAccountId, userId, logMarker }) {
+  const windowStart = new Date(Date.now() - LINKEDIN_SAFETY_SHIELD.WINDOW_MS);
+  const scopeFilter = socialAccountId ? { socialAccountId } : { post: { userId } };
+
+  return prisma.socialPostLog.count({
+    where: {
+      platform: SOCIAL_PLATFORM.LINKEDIN,
+      status: SOCIAL_POST_STATUS.SUCCESS,
+      errorMessage: { contains: logMarker },
+      createdAt: { gte: windowStart },
+      ...scopeFilter,
+    },
+  });
+}
+
+/**
+ * Execute delayed LinkedIn Tri-Shield Auto-Like with fresh token lookup.
+ */
+export async function executeLinkedInAutoLike({ postId, userId, socialAccountId, platformAccountId, externalPostId }) {
+  const adapter = SocialAdapterFactory.getAdapter(SOCIAL_PLATFORM.LINKEDIN);
+  if (typeof adapter.reactToPost !== 'function') return null;
+
+  const validAccessToken = await getValidAccessToken(userId, SOCIAL_PLATFORM.LINKEDIN);
+  const reactRes = await adapter.reactToPost({
+    accessToken: validAccessToken,
+    authorUrn: platformAccountId,
+    postUrn: externalPostId,
+    reactionType: LINKEDIN_SAFETY_SHIELD.DEFAULT_REACTION_TYPE,
+  });
+
+  if (reactRes?.success) {
+    logger.info(`[BullMQ Worker] ✅ Tri-Shield Auto-Like registered for LinkedIn post ${externalPostId}!`);
+    await prisma.socialPostLog.create({
+      data: {
+        postId,
+        socialAccountId: socialAccountId || null,
+        platform: SOCIAL_PLATFORM.LINKEDIN,
+        status: SOCIAL_POST_STATUS.SUCCESS,
+        externalPostId,
+        errorMessage: LINKEDIN_SAFETY_SHIELD.AUTO_LIKE_LOG_MARKER,
+        publishedAt: new Date(),
+      },
+    }).catch(() => {});
+  }
+  return reactRes;
+}
+
+/**
+ * Execute delayed LinkedIn Tri-Shield Auto First Comment with fresh token lookup.
+ */
+export async function executeLinkedInFirstComment({ postId, userId, socialAccountId, platformAccountId, externalPostId, commentText }) {
+  const adapter = SocialAdapterFactory.getAdapter(SOCIAL_PLATFORM.LINKEDIN);
+  if (typeof adapter.postComment !== 'function' || !commentText) return null;
+
+  const validAccessToken = await getValidAccessToken(userId, SOCIAL_PLATFORM.LINKEDIN);
+  const commentRes = await adapter.postComment({
+    accessToken: validAccessToken,
+    authorUrn: platformAccountId,
+    postUrn: externalPostId,
+    commentText,
+  });
+
+  if (commentRes) {
+    logger.info(`[BullMQ Worker] ✅ First comment posted safely to LinkedIn post ${externalPostId}!`);
+    await prisma.socialPostLog.create({
+      data: {
+        postId,
+        socialAccountId: socialAccountId || null,
+        platform: SOCIAL_PLATFORM.LINKEDIN,
+        status: SOCIAL_POST_STATUS.SUCCESS,
+        externalPostId,
+        errorMessage: LINKEDIN_SAFETY_SHIELD.FIRST_COMMENT_LOG_MARKER,
+        publishedAt: new Date(),
+      },
+    }).catch(() => {});
+  }
+  return commentRes;
+}
 
 /**
  * Execute publishing logic for a specific post.
@@ -50,10 +141,10 @@ export async function processPostPublishing(postId) {
   const lockResult = await prisma.post.updateMany({
     where: {
       id: postId,
-      status: { notIn: [POST_STATUS.PUBLISHED, 'PUBLISHING'] },
+      status: { notIn: [POST_STATUS.PUBLISHED, POST_STATUS.PUBLISHING] },
     },
     data: {
-      status: 'PUBLISHING',
+      status: POST_STATUS.PUBLISHING,
     },
   });
 
@@ -182,55 +273,42 @@ export async function processPostPublishing(postId) {
           executionLogs.push(log);
 
           // LinkedIn Algorithm Anti-Spam Safety Shield Engine (Auto-Comment & Auto-Like)
-          if (platform === 'LINKEDIN' && result.externalPostId) {
+          if (platform === SOCIAL_PLATFORM.LINKEDIN && result.externalPostId) {
             // 1. AUTO-LIKE WITH TRI-SHIELD HUMAN JITTER
             const isAutoLikeDisabled = post.aiPrompt?.includes('AutoLike:false');
             if (!isAutoLikeDisabled && typeof adapter.reactToPost === 'function') {
               try {
-                // Shield 1: Check Daily Rate Limit Cap (Max 10 auto-likes per 24 hrs to stay safe from bot detection)
-                const twentyFourHoursAgoLike = new Date(Date.now() - 24 * 60 * 60 * 1000);
-                const dailyLikeCount = await prisma.socialPostLog.count({
-                  where: {
-                    platform: 'LINKEDIN',
-                    status: SOCIAL_POST_STATUS.SUCCESS,
-                    errorMessage: { contains: 'auto_like_posted' },
-                    createdAt: { gte: twentyFourHoursAgoLike },
-                  },
+                // Shield 1: Check Per-Account Daily Rate Limit Cap
+                const dailyLikeCount = await countDailyLinkedInActions({
+                  socialAccountId: account?.id,
+                  userId: post.userId,
+                  logMarker: LINKEDIN_SAFETY_SHIELD.AUTO_LIKE_LOG_MARKER,
                 });
 
-                if (dailyLikeCount >= 10) {
-                  logger.warn(`[BullMQ Worker] 🛡️ Anti-Spam Safety Shield: Daily auto-like limit (10/day) reached for LinkedIn. Skipping self-like to protect account.`);
+                if (dailyLikeCount >= LINKEDIN_SAFETY_SHIELD.MAX_DAILY_AUTO_LIKES) {
+                  logger.warn(`[BullMQ Worker] 🛡️ Anti-Spam Safety Shield: Daily auto-like limit (${LINKEDIN_SAFETY_SHIELD.MAX_DAILY_AUTO_LIKES}/day) reached for LinkedIn account ${account?.id || post.userId}. Skipping self-like.`);
                 } else {
-                  // Shield 2: Randomized Human Jitter Delay (35s to 65s - NEVER instant 2s, simulating natural human reading cadence)
-                  const likeJitterDelayMs = Math.floor(Math.random() * 30000) + 35000;
+                  // Shield 2: Randomized Human Jitter Delay (35s to 65s)
+                  const likeJitterDelayMs =
+                    Math.floor(Math.random() * LINKEDIN_SAFETY_SHIELD.LIKE_JITTER_RANGE_MS) +
+                    LINKEDIN_SAFETY_SHIELD.LIKE_MIN_DELAY_MS;
                   logger.info(`[BullMQ Worker] 🛡️ Anti-Spam Shield: Scheduling LinkedIn Auto-Like with ${Math.round(likeJitterDelayMs / 1000)}s human jitter delay...`);
 
-                  setTimeout(async () => {
-                    try {
-                      const reactRes = await adapter.reactToPost({
-                        accessToken: validAccessToken,
-                        authorUrn: platformAccountId,
-                        postUrn: result.externalPostId,
-                        reactionType: 'LIKE',
-                      });
-                      if (reactRes?.success) {
-                        logger.info(`[BullMQ Worker] ✅ Tri-Shield Auto-Like registered for LinkedIn post ${result.externalPostId}!`);
-                        await prisma.socialPostLog.create({
-                          data: {
-                            postId: post.id,
-                            socialAccountId: account.id,
-                            platform: 'LINKEDIN',
-                            status: SOCIAL_POST_STATUS.SUCCESS,
-                            externalPostId: result.externalPostId,
-                            errorMessage: 'auto_like_posted',
-                            publishedAt: new Date(),
-                          },
-                        }).catch(() => {});
-                      }
-                    } catch (likeErr) {
-                      logger.warn(`[BullMQ Worker] 🛡️ Auto-like execution warning: ${likeErr.message}`);
-                    }
-                  }, likeJitterDelayMs);
+                  const likeJobPayload = {
+                    postId: post.id,
+                    userId: post.userId,
+                    socialAccountId: account?.id || null,
+                    platformAccountId,
+                    externalPostId: result.externalPostId,
+                  };
+
+                  await QueueManager.enqueueDelayedAction({
+                    jobName: QUEUE_CONFIG.LINKEDIN_AUTO_LIKE_JOB_NAME,
+                    jobId: `li-like-${post.id}-${account?.id || 'default'}`,
+                    data: likeJobPayload,
+                    delayMs: likeJitterDelayMs,
+                    fallbackFn: () => executeLinkedInAutoLike(likeJobPayload),
+                  });
                 }
               } catch (likeShieldErr) {
                 logger.warn(`[BullMQ Worker] Auto-like safety shield check warning: ${likeShieldErr.message}`);
@@ -240,85 +318,69 @@ export async function processPostPublishing(postId) {
             // 2. AUTO FIRST COMMENT WITH REACH PROTECTION SHIELD
             if (typeof adapter.postComment === 'function') {
               try {
-                // Shield 1: Check Daily Rate Limit Cap (Max 12 auto-comments per 24 hrs to stay 100% safe from LinkedIn bans)
-                const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
-              const dailyCommentCount = await prisma.socialPostLog.count({
-                where: {
-                  platform: 'LINKEDIN',
-                  status: SOCIAL_POST_STATUS.SUCCESS,
-                  errorMessage: { contains: 'first_comment_posted' },
-                  createdAt: { gte: twentyFourHoursAgo },
-                },
-              });
+                // Shield 1: Check Per-Account Daily Rate Limit Cap
+                const dailyCommentCount = await countDailyLinkedInActions({
+                  socialAccountId: account?.id,
+                  userId: post.userId,
+                  logMarker: LINKEDIN_SAFETY_SHIELD.FIRST_COMMENT_LOG_MARKER,
+                });
 
-              if (dailyCommentCount >= 12) {
-                logger.warn(`[BullMQ Worker] 🛡️ Anti-Spam Safety Shield: Daily auto-comment limit (12/day) reached for LinkedIn. Skipping first comment to protect account health.`);
-              } else {
-                let firstCommentText = post.firstComment;
-                if (!firstCommentText && post.aiPrompt?.includes('FirstComment:')) {
-                  const commentMatch = post.aiPrompt.match(/FirstComment:\s*([\s\S]+?)(?:\s+AutoLike:|$)/i);
-                  firstCommentText = commentMatch ? commentMatch[1].trim() : null;
-                }
-                
-                // Shield 2: AI Contextual Unique Comment (Prevents repetitive spam flagging)
-                if (!firstCommentText) {
-                  try {
-                    firstCommentText = await generateSmartFirstComment({ postContent: platformCaption, topic: post.aiPrompt, platform });
-                  } catch (cgErr) {
-                    logger.warn(`[BullMQ Worker] Smart comment generation warning: ${cgErr.message}`);
+                if (dailyCommentCount >= LINKEDIN_SAFETY_SHIELD.MAX_DAILY_AUTO_COMMENTS) {
+                  logger.warn(`[BullMQ Worker] 🛡️ Anti-Spam Safety Shield: Daily auto-comment limit (${LINKEDIN_SAFETY_SHIELD.MAX_DAILY_AUTO_COMMENTS}/day) reached for LinkedIn account ${account?.id || post.userId}. Skipping first comment.`);
+                } else {
+                  let firstCommentText = post.firstComment;
+                  if (!firstCommentText && post.aiPrompt?.includes('FirstComment:')) {
+                    const commentMatch = post.aiPrompt.match(/FirstComment:\s*([\s\S]+?)(?:\s+AutoLike:|$)/i);
+                    firstCommentText = commentMatch ? commentMatch[1].trim() : null;
+                  }
+
+                  // Shield 2: AI Contextual Unique Comment (Prevents repetitive spam flagging)
+                  if (!firstCommentText) {
+                    try {
+                      firstCommentText = await generateSmartFirstComment({ postContent: platformCaption, topic: post.aiPrompt, platform });
+                    } catch (cgErr) {
+                      logger.warn(`[BullMQ Worker] Smart comment generation warning: ${cgErr.message}`);
+                    }
+                  }
+
+                  if (firstCommentText) {
+                    // Shield 3: Randomized Human Jitter Delay (4.5s to 9.5s) to prevent bot pattern detection
+                    const humanJitterDelayMs =
+                      Math.floor(Math.random() * LINKEDIN_SAFETY_SHIELD.COMMENT_JITTER_RANGE_MS) +
+                      LINKEDIN_SAFETY_SHIELD.COMMENT_MIN_DELAY_MS;
+                    logger.info(`[BullMQ Worker] 🛡️ Anti-Spam Shield: Scheduling LinkedIn first comment with ${humanJitterDelayMs}ms human jitter delay...`);
+
+                    const commentJobPayload = {
+                      postId: post.id,
+                      userId: post.userId,
+                      socialAccountId: account?.id || null,
+                      platformAccountId,
+                      externalPostId: result.externalPostId,
+                      commentText: firstCommentText,
+                    };
+
+                    await QueueManager.enqueueDelayedAction({
+                      jobName: QUEUE_CONFIG.LINKEDIN_FIRST_COMMENT_JOB_NAME,
+                      jobId: `li-comment-${post.id}-${account?.id || 'default'}`,
+                      data: commentJobPayload,
+                      delayMs: humanJitterDelayMs,
+                      fallbackFn: () => executeLinkedInFirstComment(commentJobPayload),
+                    });
                   }
                 }
-
-                if (firstCommentText) {
-                  // Shield 3: Randomized Human Jitter Delay (4.5s to 9.5s) to prevent bot pattern detection
-                  const humanJitterDelayMs = Math.floor(Math.random() * 5000) + 4500;
-                  logger.info(`[BullMQ Worker] 🛡️ Anti-Spam Shield: Scheduling LinkedIn first comment with ${humanJitterDelayMs}ms human jitter delay...`);
-
-                  setTimeout(async () => {
-                    try {
-                      await adapter.postComment({
-                        accessToken: validAccessToken,
-                        authorUrn: platformAccountId,
-                        postUrn: result.externalPostId,
-                        commentText: firstCommentText,
-                      });
-                      logger.info(`[BullMQ Worker] ✅ First comment posted safely to LinkedIn post ${result.externalPostId}!`);
-                      await prisma.socialPostLog.create({
-                        data: {
-                          postId: post.id,
-                          socialAccountId: account.id,
-                          platform: 'LINKEDIN',
-                          status: SOCIAL_POST_STATUS.SUCCESS,
-                          externalPostId: result.externalPostId,
-                          errorMessage: 'first_comment_posted',
-                          publishedAt: new Date(),
-                        },
-                      }).catch(() => {});
-                    } catch (cErr) {
-                      logger.warn(`[BullMQ Worker] 🛡️ First comment safety guard warning: ${cErr.message}`);
-                    }
-                  }, humanJitterDelayMs);
-                }
+              } catch (shieldErr) {
+                logger.warn(`[BullMQ Worker] Anti-spam shield check warning: ${shieldErr.message}`);
               }
-            } catch (shieldErr) {
-              logger.warn(`[BullMQ Worker] Anti-spam shield check warning: ${shieldErr.message}`);
             }
           }
-        }
       }
     } catch (err) {
         failureCount++;
         logger.error(`[BullMQ Worker] Publishing failed for platform ${platform}: ${err.message}`);
 
-        // Check if error is due to an expired/invalid/revoked OAuth token
-        const isTokenInvalid = err.message && (
-          err.message.includes('401') ||
-          err.message.includes('Unauthorized') ||
-          err.message.includes('Invalid') ||
-          err.message.includes('expired') ||
-          err.message.includes('revoked') ||
-          err.message.includes('403')
-        );
+        // Check if error is due to an expired/invalid/revoked OAuth token (case-insensitive)
+        const normalizedError = (err.message || '').toLowerCase();
+        const isTokenInvalid = TOKEN_INVALID_KEYWORDS.some((kw) => normalizedError.includes(kw));
 
         if (isTokenInvalid && account?.id) {
           logger.warn(`[BullMQ Worker] ⚠️ Access token for ${platform} is invalid or revoked. Auto-deactivating account ${account.id}...`);
@@ -333,7 +395,7 @@ export async function processPostPublishing(postId) {
             userId: post.userId,
             platform,
             connected: false,
-            reason: 'TOKEN_INVALID',
+            reason: DISCONNECT_REASON.TOKEN_INVALID,
           });
 
           await NotificationService.createNotification({
@@ -491,7 +553,13 @@ export function initPostWorker() {
   postWorker = new Worker(
     POST_QUEUE_NAME,
     async (job) => {
-      logger.info(`[BullMQ Worker] Processing Job ID: ${job.id} (Data: ${JSON.stringify(job.data)})`);
+      logger.info(`[BullMQ Worker] Processing Job "${job.name}" ID: ${job.id} (Data: ${JSON.stringify(job.data)})`);
+      if (job.name === QUEUE_CONFIG.LINKEDIN_AUTO_LIKE_JOB_NAME) {
+        return await executeLinkedInAutoLike(job.data);
+      }
+      if (job.name === QUEUE_CONFIG.LINKEDIN_FIRST_COMMENT_JOB_NAME) {
+        return await executeLinkedInFirstComment(job.data);
+      }
       return await processPostPublishing(job.data.postId);
     },
     {

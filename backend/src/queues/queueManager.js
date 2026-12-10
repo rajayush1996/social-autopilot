@@ -1,7 +1,7 @@
 import config from '../config/env.js';
 import logger from '../utils/logger.js';
 import { prisma } from '../config/db.js';
-import { POST_STATUS } from '../config/constants.js';
+import { POST_STATUS, QUEUE_CONFIG, QUEUE_DRIVER } from '../config/constants.js';
 import { processPostPublishing } from '../workers/postWorker.js';
 
 let bullmqPostQueue = null;
@@ -20,7 +20,7 @@ export class QueueManager {
    * Get currently active Queue Driver ('redis' | 'postgres')
    */
   static getDriver() {
-    return (config.queue?.driver || 'redis').toLowerCase();
+    return (config.queue?.driver || QUEUE_DRIVER.REDIS).toLowerCase();
   }
 
   /**
@@ -32,22 +32,22 @@ export class QueueManager {
     // ----------------------------------------------------
     // DRIVER 1: BullMQ + Redis Queue
     // ----------------------------------------------------
-    if (driver === 'redis') {
+    if (driver === QUEUE_DRIVER.REDIS) {
       try {
         const queue = await getBullMQQueue();
         const jobId = `post-job-${postId}`;
 
         if (publishNow) {
           logger.info(`[QueueManager (Redis)] Enqueueing immediate job for Post: ${postId}`);
-          const job = await queue.add('publish-post-job', { postId }, { jobId });
-          return { success: true, jobId: job.id, delayed: false, driver: 'redis' };
+          const job = await queue.add(QUEUE_CONFIG.PUBLISH_JOB_NAME, { postId }, { jobId });
+          return { success: true, jobId: job.id, delayed: false, driver: QUEUE_DRIVER.REDIS };
         }
 
         if (scheduledAt) {
           const delayMs = Math.max(0, new Date(scheduledAt).getTime() - Date.now());
           logger.info(`[QueueManager (Redis)] Enqueueing delayed job for Post: ${postId} (Delay: ${Math.round(delayMs / 1000)}s)`);
-          const job = await queue.add('publish-post-job', { postId }, { jobId, delay: delayMs });
-          return { success: true, jobId: job.id, delayed: true, delayMs, driver: 'redis' };
+          const job = await queue.add(QUEUE_CONFIG.PUBLISH_JOB_NAME, { postId }, { jobId, delay: delayMs });
+          return { success: true, jobId: job.id, delayed: true, delayMs, driver: QUEUE_DRIVER.REDIS };
         }
       } catch (redisErr) {
         logger.warn(`[QueueManager (Redis Error)] ${redisErr.message}. Falling back to PostgreSQL native driver.`);
@@ -62,10 +62,10 @@ export class QueueManager {
     if (publishNow) {
       try {
         const publishResult = await processPostPublishing(postId);
-        return { success: true, immediateExecution: true, result: publishResult, driver: 'postgres' };
+        return { success: true, immediateExecution: true, result: publishResult, driver: QUEUE_DRIVER.POSTGRES };
       } catch (err) {
         logger.error(`[QueueManager (PostgreSQL)] Immediate execution failed for ${postId}: ${err.message}`);
-        return { success: false, error: err.message, driver: 'postgres' };
+        return { success: false, error: err.message, driver: QUEUE_DRIVER.POSTGRES };
       }
     }
 
@@ -86,7 +86,7 @@ export class QueueManager {
       success: true,
       jobId: `pg-post-${postId}`,
       delayed: true,
-      driver: 'postgres',
+      driver: QUEUE_DRIVER.POSTGRES,
     };
   }
 
@@ -96,7 +96,7 @@ export class QueueManager {
   static async removePostJob(postId) {
     const driver = this.getDriver();
 
-    if (driver === 'redis') {
+    if (driver === QUEUE_DRIVER.REDIS) {
       try {
         const queue = await getBullMQQueue();
         const jobId = `post-job-${postId}`;
@@ -124,12 +124,42 @@ export class QueueManager {
   }
 
   /**
+   * Schedule a delayed background action (BullMQ delayed job in Redis mode, setTimeout fallback in Postgres mode).
+   */
+  static async enqueueDelayedAction({ jobName, jobId, data, delayMs, fallbackFn }) {
+    const driver = this.getDriver();
+
+    if (driver === QUEUE_DRIVER.REDIS) {
+      try {
+        const queue = await getBullMQQueue();
+        const job = await queue.add(jobName, data, {
+          ...(jobId && { jobId }),
+          delay: Math.max(0, delayMs || 0),
+        });
+        return { success: true, jobId: job.id, driver: QUEUE_DRIVER.REDIS };
+      } catch (redisErr) {
+        logger.warn(`[QueueManager (Redis Error)] Delayed job "${jobName}" enqueue failed: ${redisErr.message}. Falling back to local timer.`);
+      }
+    }
+
+    if (typeof fallbackFn === 'function') {
+      setTimeout(() => {
+        Promise.resolve(fallbackFn()).catch((err) => {
+          logger.warn(`[QueueManager (Timer Fallback)] "${jobName}" execution warning: ${err.message}`);
+        });
+      }, Math.max(0, delayMs || 0));
+    }
+
+    return { success: true, jobId: jobId || `timer-${Date.now()}`, driver: QUEUE_DRIVER.POSTGRES };
+  }
+
+  /**
    * ⚙️ Initialize Queue Worker based on environment driver
    */
   static async initWorker() {
     const driver = this.getDriver();
 
-    if (driver === 'redis') {
+    if (driver === QUEUE_DRIVER.REDIS) {
       logger.info('🚀 [QueueManager] Initializing BullMQ + Redis Background Worker...');
       const { initPostWorker } = await import('../workers/postWorker.js');
       return initPostWorker();

@@ -1,12 +1,13 @@
 import 'dotenv/config';
+import { ENVIRONMENT, QUEUE_DRIVER } from './constants.js';
 
 // Automatically detect Node.js test runner execution
 if (
   process.execArgv.includes('--test') ||
   process.argv.some((arg) => typeof arg === 'string' && (arg.includes('tests') || arg === '--test')) ||
-  process.env.NODE_ENV === 'test'
+  process.env.NODE_ENV === ENVIRONMENT.TEST
 ) {
-  process.env.NODE_ENV = 'test';
+  process.env.NODE_ENV = ENVIRONMENT.TEST;
 }
 
 /**
@@ -14,11 +15,11 @@ if (
  * Single source of truth for all environment variables, defaults, and API endpoints.
  */
 export const config = {
-  env: process.env.NODE_ENV || 'development',
+  env: process.env.NODE_ENV || ENVIRONMENT.DEVELOPMENT,
   port: parseInt(process.env.PORT || '5000', 10),
   clientUrl: process.env.CLIENT_URL || process.env.FRONTEND_URL || 'http://localhost:3000',
   frontendUrl: (process.env.FRONTEND_URL || (process.env.CLIENT_URL ? process.env.CLIENT_URL.split(',')[0] : '') || 'http://localhost:3000').trim(),
-  logLevel: process.env.LOG_LEVEL || (process.env.NODE_ENV === 'production' ? 'warn' : 'info'),
+  logLevel: process.env.LOG_LEVEL || (process.env.NODE_ENV === ENVIRONMENT.PRODUCTION ? 'warn' : 'info'),
 
   jwt: {
     secret: process.env.JWT_SECRET || 'super_secret_jwt_sign_key_for_social_autopilot',
@@ -39,7 +40,10 @@ export const config = {
   },
 
   queue: {
-    driver: (process.env.QUEUE_DRIVER || (process.env.DISABLE_REDIS === 'true' ? 'postgres' : 'redis')).toLowerCase(), // 'redis' | 'postgres'
+    driver: (
+      process.env.QUEUE_DRIVER ||
+      (process.env.DISABLE_REDIS === 'true' ? QUEUE_DRIVER.POSTGRES : QUEUE_DRIVER.REDIS)
+    ).toLowerCase(),
   },
 
   openai: {
@@ -136,7 +140,7 @@ export function isOriginAllowed(origin) {
   const allowed = getAllowedOrigins();
   if (allowed.includes(normalized)) return true;
 
-  if (config.env !== 'production') {
+  if (config.env !== ENVIRONMENT.PRODUCTION) {
     return /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(normalized);
   }
   return false;
