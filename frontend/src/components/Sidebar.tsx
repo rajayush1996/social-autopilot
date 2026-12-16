@@ -5,28 +5,35 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { 
   LayoutDashboard, 
-  Users, 
   PenTool, 
-  Calendar, 
-  Sparkles, 
   User as UserIcon,
   Settings,
   Sliders,
   LogOut,
-  Zap,
   MoreVertical,
   CreditCard,
   MessageSquare,
   BookOpen,
   Layers,
   AlarmClock,
-  Share2
+  Share2,
+  BarChart3,
+  Plus,
+  Menu,
+  X
 } from 'lucide-react';
 import ApiService from '@/services/apiService';
 import CONFIG from '@/config';
+import { STORAGE_KEYS } from '@/config/constants';
+import socketClient from '@/utils/socket';
 import BrandLogo from './BrandLogo';
 
-export function Sidebar() {
+interface SidebarProps {
+  mobileOpen?: boolean;
+  onCloseMobile?: () => void;
+}
+
+export function Sidebar({ mobileOpen = false, onCloseMobile }: SidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
   const [credits, setCredits] = useState<number | null>(null);
@@ -68,151 +75,106 @@ export function Sidebar() {
   }, []);
 
   const handleLogout = () => {
-    localStorage.removeItem('auth_token');
-    localStorage.removeItem('refresh_token');
+    localStorage.removeItem(STORAGE_KEYS.AUTH_TOKEN);
+    localStorage.removeItem(STORAGE_KEYS.REFRESH_TOKEN);
+    localStorage.removeItem(STORAGE_KEYS.USER_ID);
+    socketClient.disconnect();
     router.push('/login');
   };
 
   const workspaceNav = [
-    { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
-    { name: 'Composer', href: '/composer', icon: PenTool },
-    { name: 'Posts & Queue', href: '/posts', icon: Layers },
-    { name: 'Auto-Pilot Schedules', href: '/schedules', icon: AlarmClock },
-    { name: 'Engagement Studio', href: '/engagement', icon: MessageSquare },
+    { name: 'Home', href: '/dashboard', icon: LayoutDashboard },
+    { name: 'Create', href: '/composer', icon: PenTool },
+    { name: 'Posts', href: '/posts', icon: Layers },
+    { name: 'Auto-Pilot', href: '/schedules', icon: AlarmClock },
+    { name: 'Analytics', href: '/analytics', icon: BarChart3 },
+    { name: 'Auto-Engage', href: '/engagement', icon: MessageSquare },
   ];
 
   const configNav = [
-    { name: 'Connected Channels', href: '/accounts', icon: Share2 },
-    { name: 'Engine Settings', href: '/settings', icon: Settings },
-    { name: 'Documentation', href: '/docs', icon: BookOpen },
+    { name: 'Channels', href: '/accounts', icon: Share2 },
+    { name: 'Brand & Settings', href: '/settings', icon: Settings },
+    { name: 'Docs', href: '/docs', icon: BookOpen },
   ];
 
   const adminNav = role.toUpperCase() === 'SUPER_ADMIN' || role.toUpperCase() === 'ADMIN' 
-    ? [{ name: 'Admin Panel', href: '/admin', icon: Sliders }] 
+    ? [{ name: 'Admin', href: '/admin', icon: Sliders }] 
     : [];
 
-  return (
-    <aside className="sticky top-0 left-0 h-screen w-64 bg-[var(--bg-card)] border-r border-[var(--border-color)] text-[var(--text-primary)] flex flex-col justify-between p-5 z-40 transition-all shrink-0">
-      <div className="space-y-6 overflow-y-auto max-h-[calc(100vh-130px)] scrollbar-none pr-1">
+  const renderNavSection = (label: string, items: { name: string; href: string; icon: any }[], isMobileDrawer = false) => (
+    <div className="space-y-1.5">
+      <span className="text-[11px] font-bold text-[var(--text-secondary)]/70 uppercase tracking-wider px-3 block">
+        {label}
+      </span>
+      <nav className="space-y-0.5">
+        {items.map((link) => {
+          const Icon = link.icon;
+          const isActive = pathname === link.href;
+          return (
+            <Link
+              key={link.href}
+              href={link.href}
+              onClick={() => {
+                if (isMobileDrawer && onCloseMobile) onCloseMobile();
+              }}
+              className={`min-h-[44px] lg:min-h-[38px] flex items-center gap-3 px-3 py-2 rounded-xl transition-all duration-150 group relative text-sm ${
+                isActive
+                  ? 'font-bold bg-[#2563EB]/10 text-[#2563EB] dark:text-[#60A5FA]'
+                  : 'font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-input)]'
+              }`}
+            >
+              {isActive && (
+                <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-[#2563EB] rounded-r-full" />
+              )}
+              <Icon className={`h-4 w-4 shrink-0 ${
+                isActive ? 'text-[#2563EB] dark:text-[#60A5FA]' : 'text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]'
+              }`} />
+              <span className="tracking-tight truncate">{link.name}</span>
+            </Link>
+          );
+        })}
+      </nav>
+    </div>
+  );
+
+  const renderSidebarBody = (isMobileDrawer = false) => (
+    <>
+      <div className="space-y-6 overflow-y-auto flex-1 scrollbar-none pr-1">
         {/* Unified Brand Header */}
-        <div className="px-2 py-1">
+        <div className="flex items-center justify-between px-1.5 py-0.5">
           <BrandLogo href="/" size="md" />
+          {isMobileDrawer && onCloseMobile && (
+            <button
+              type="button"
+              onClick={onCloseMobile}
+              aria-label="Close navigation menu"
+              className="h-11 w-11 rounded-xl bg-[var(--bg-input)] border border-[var(--border-color)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center justify-center shrink-0"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          )}
         </div>
 
-        {/* Section 1: Main Workspace */}
-        <div className="space-y-2">
-          <span className="text-[11px] font-extrabold text-[var(--text-secondary)]/70 uppercase tracking-wider px-3 block">
-            Workspace
-          </span>
-          <nav className="space-y-1">
-            {workspaceNav.map((link) => {
-              const Icon = link.icon;
-              const isActive = pathname === link.href;
-              return (
-                <Link
-                  key={link.href}
-                  href={link.href}
-                  className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-all duration-200 group relative text-sm ${
-                    isActive
-                      ? 'font-extrabold bg-[#2563EB]/10 text-[#2563EB] dark:text-[#60A5FA] border border-[#2563EB]/20 shadow-xs'
-                      : 'font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-input)]'
-                  }`}
-                >
-                  {isActive && (
-                    <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-[#2563EB] rounded-r-full" />
-                  )}
-                  <Icon className={`h-4.5 w-4.5 shrink-0 transition-transform duration-200 group-hover:scale-105 ${
-                    isActive ? 'text-[#2563EB] dark:text-[#60A5FA]' : 'text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]'
-                  }`} />
-                  <span className="tracking-tight">{link.name}</span>
-                </Link>
-              );
-            })}
-          </nav>
-        </div>
-
-        {/* Section 2: Configuration & Channels */}
-        <div className="space-y-2">
-          <span className="text-[11px] font-extrabold text-[var(--text-secondary)]/70 uppercase tracking-wider px-3 block">
-            Configuration
-          </span>
-          <nav className="space-y-1">
-            {configNav.map((link) => {
-              const Icon = link.icon;
-              const isActive = pathname === link.href;
-              return (
-                <Link
-                  key={link.href}
-                  href={link.href}
-                  className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-all duration-200 group relative text-sm ${
-                    isActive
-                      ? 'font-extrabold bg-[#2563EB]/10 text-[#2563EB] dark:text-[#60A5FA] border border-[#2563EB]/20 shadow-xs'
-                      : 'font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-input)]'
-                  }`}
-                >
-                  {isActive && (
-                    <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-[#2563EB] rounded-r-full" />
-                  )}
-                  <Icon className={`h-4.5 w-4.5 shrink-0 transition-transform duration-200 group-hover:scale-105 ${
-                    isActive ? 'text-[#2563EB] dark:text-[#60A5FA]' : 'text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]'
-                  }`} />
-                  <span className="tracking-tight">{link.name}</span>
-                </Link>
-              );
-            })}
-          </nav>
-        </div>
-
-        {/* Section 3: Admin Controls (If Admin) */}
-        {adminNav.length > 0 && (
-          <div className="space-y-2">
-            <span className="text-[11px] font-extrabold text-[var(--text-secondary)]/70 uppercase tracking-wider px-3 block">
-              System
-            </span>
-            <nav className="space-y-1">
-              {adminNav.map((link) => {
-                const Icon = link.icon;
-                const isActive = pathname === link.href;
-                return (
-                  <Link
-                    key={link.href}
-                    href={link.href}
-                    className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-all duration-200 group relative text-sm ${
-                      isActive
-                        ? 'font-extrabold bg-[#2563EB]/10 text-[#2563EB] dark:text-[#60A5FA] border border-[#2563EB]/20 shadow-xs'
-                        : 'font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-input)]'
-                    }`}
-                  >
-                    {isActive && (
-                      <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-[#2563EB] rounded-r-full" />
-                    )}
-                    <Icon className={`h-4.5 w-4.5 shrink-0 transition-transform duration-200 group-hover:scale-105 ${
-                      isActive ? 'text-[#2563EB] dark:text-[#60A5FA]' : 'text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]'
-                    }`} />
-                    <span className="tracking-tight">{link.name}</span>
-                  </Link>
-                );
-              })}
-            </nav>
-          </div>
-        )}
+        {renderNavSection('Workspace', workspaceNav, isMobileDrawer)}
+        {renderNavSection('Setup', configNav, isMobileDrawer)}
+        {adminNav.length > 0 && renderNavSection('System', adminNav, isMobileDrawer)}
       </div>
 
       {/* Sleek Compact Footer Profile Card with Dropdown Menu */}
-      <div className="relative" ref={menuRef}>
-        <div className="bg-[var(--bg-input)] border border-[var(--border-color)] rounded-2xl p-3.5 flex items-center justify-between shadow-xs">
-          <div className="flex items-center gap-3 overflow-hidden">
-            <div className="w-9 h-9 rounded-full bg-[var(--bg-card)] border border-[var(--border-color)] flex items-center justify-center text-[#2563EB] font-bold shadow-xs shrink-0">
-              <UserIcon className="h-4.5 w-4.5" />
+      <div className="relative pt-3 border-t border-[var(--border-color)]" ref={menuRef}>
+        <div className="bg-[var(--bg-input)]/70 border border-[var(--border-color)] rounded-2xl p-3 flex items-center justify-between">
+          <div className="flex items-center gap-2.5 overflow-hidden">
+            <div className="w-9 h-9 rounded-full bg-[var(--bg-card)] border border-[var(--border-color)] flex items-center justify-center text-[#2563EB] font-bold shrink-0">
+              <UserIcon className="h-4 w-4" />
             </div>
             <div className="overflow-hidden flex-1 min-w-0">
-              <p className="text-sm font-extrabold text-[var(--text-primary)] truncate leading-tight">{userName}</p>
+              <p className="text-sm font-bold text-[var(--text-primary)] truncate leading-tight">{userName}</p>
               <div className="flex items-center gap-1.5 mt-0.5">
-                <span className="text-[10px] bg-[#2563EB]/10 text-[#2563EB] dark:text-[#60A5FA] border border-[#2563EB]/20 px-1.5 py-0.2 rounded font-extrabold uppercase">
+                <span className="text-[10px] bg-[#2563EB]/10 text-[#2563EB] dark:text-[#60A5FA] px-1.5 py-0.5 rounded font-bold uppercase">
                   {role.toUpperCase() === 'SUPER_ADMIN' || role.toUpperCase() === 'ADMIN' ? role.replace('_', ' ') : `${plan}`}
                 </span>
-                <span className="text-[10px] text-[var(--text-secondary)] font-semibold">
-                  • {role.toUpperCase() === 'SUPER_ADMIN' || role.toUpperCase() === 'ADMIN' ? '∞' : (credits !== null ? `${credits}cr` : '...')}
+                <span className="text-[11px] text-[var(--text-secondary)] font-medium">
+                  · {role.toUpperCase() === 'SUPER_ADMIN' || role.toUpperCase() === 'ADMIN' ? '∞' : (credits !== null ? `${credits} cr` : '...')}
                 </span>
               </div>
             </div>
@@ -221,8 +183,9 @@ export function Sidebar() {
           <button
             type="button"
             onClick={() => setShowProfileMenu(!showProfileMenu)}
-            className="h-8 w-8 rounded-xl bg-[var(--bg-card)] hover:bg-[#2563EB]/10 border border-[var(--border-color)] hover:border-[#2563EB]/30 text-[var(--text-secondary)] hover:text-[#2563EB] flex items-center justify-center transition-all cursor-pointer shrink-0"
-            title="User options"
+            className="h-9 w-9 rounded-xl bg-[var(--bg-card)] hover:bg-[#2563EB]/10 border border-[var(--border-color)] text-[var(--text-secondary)] hover:text-[#2563EB] flex items-center justify-center transition-all cursor-pointer shrink-0"
+            title="Account menu"
+            aria-label="Account menu"
           >
             <MoreVertical className="h-4 w-4" />
           </button>
@@ -230,11 +193,14 @@ export function Sidebar() {
 
         {/* Profile Popover Menu */}
         {showProfileMenu && (
-          <div className="absolute bottom-16 right-0 w-52 bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl shadow-2xl p-1.5 z-50 animate-fadeIn backdrop-blur-xl space-y-1">
+          <div className="absolute bottom-16 right-0 w-52 bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl shadow-xl p-1.5 z-50 animate-fadeIn space-y-1">
             <Link
               href="/profile"
-              onClick={() => setShowProfileMenu(false)}
-              className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-extrabold text-[var(--text-primary)] hover:bg-[var(--bg-input)] transition-all"
+              onClick={() => {
+                setShowProfileMenu(false);
+                if (isMobileDrawer && onCloseMobile) onCloseMobile();
+              }}
+              className="min-h-[40px] flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-[var(--text-primary)] hover:bg-[var(--bg-input)] transition-all"
             >
               <CreditCard className="h-4 w-4 text-[#2563EB]" />
               <span>Account & Billing</span>
@@ -244,9 +210,10 @@ export function Sidebar() {
               type="button"
               onClick={() => {
                 setShowProfileMenu(false);
+                if (isMobileDrawer && onCloseMobile) onCloseMobile();
                 handleLogout();
               }}
-              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-extrabold text-rose-500 hover:bg-rose-500/10 transition-all cursor-pointer text-left"
+              className="w-full min-h-[40px] flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-rose-500 hover:bg-rose-500/10 transition-all cursor-pointer text-left"
             >
               <LogOut className="h-4 w-4" />
               <span>Log Out</span>
@@ -254,7 +221,100 @@ export function Sidebar() {
           </div>
         )}
       </div>
-    </aside>
+    </>
+  );
+
+  return (
+    <>
+      {/* Desktop Rail Sidebar */}
+      <aside className="hidden lg:flex sticky top-0 left-0 h-screen w-60 bg-[var(--bg-card)] border-r border-[var(--border-color)] text-[var(--text-primary)] flex-col justify-between p-4 z-40 shrink-0">
+        {renderSidebarBody(false)}
+      </aside>
+
+      {/* Mobile Slide-Over Navigation Drawer */}
+      {mobileOpen && (
+        <div
+          className="fixed inset-0 z-[120] lg:hidden flex animate-fadeIn"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Mobile Navigation"
+        >
+          <div
+            className="fixed inset-0 bg-black/50 backdrop-blur-xs"
+            onClick={onCloseMobile}
+          />
+          <aside className="relative w-[82vw] max-w-[300px] h-full bg-[var(--bg-card)] border-r border-[var(--border-color)] text-[var(--text-primary)] flex flex-col justify-between p-4 pb-safe shadow-2xl z-10">
+            {renderSidebarBody(true)}
+          </aside>
+        </div>
+      )}
+    </>
+  );
+}
+
+export function MobileBottomNav({ onOpenMore }: { onOpenMore: () => void }) {
+  const pathname = usePathname();
+  const moreRoutes = ['/analytics', '/engagement', '/accounts', '/settings', '/profile', '/docs', '/admin'];
+  const isMoreActive = moreRoutes.some((r) => pathname?.startsWith(r));
+
+  const tabs = [
+    { name: 'Home', href: '/dashboard', icon: LayoutDashboard },
+    { name: 'Posts', href: '/posts', icon: Layers },
+    { name: 'Create', href: '/composer', icon: Plus, isPrimary: true },
+    { name: 'Auto-Pilot', href: '/schedules', icon: AlarmClock },
+  ];
+
+  return (
+    <nav
+      aria-label="Mobile Bottom Navigation"
+      className="lg:hidden fixed inset-x-0 bottom-0 z-40 bg-[var(--bg-card)]/95 backdrop-blur-xl border-t border-[var(--border-color)] px-2 pt-1.5 pb-safe flex items-center justify-around shadow-lg"
+    >
+      {tabs.map((tab) => {
+        const Icon = tab.icon;
+        const isActive = pathname === tab.href;
+
+        if (tab.isPrimary) {
+          return (
+            <Link
+              key={tab.href}
+              href={tab.href}
+              className="min-w-[56px] min-h-[44px] px-3.5 py-2 rounded-2xl bg-[#2563EB] hover:bg-blue-600 text-white shadow-md shadow-blue-500/25 flex items-center justify-center gap-1.5 text-xs font-bold active:scale-95 transition-transform"
+            >
+              <Icon className="h-4.5 w-4.5 stroke-[2.5]" />
+              <span>{tab.name}</span>
+            </Link>
+          );
+        }
+
+        return (
+          <Link
+            key={tab.href}
+            href={tab.href}
+            className={`min-w-[56px] min-h-[44px] px-2 py-1 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[11px] transition-colors ${
+              isActive
+                ? 'font-bold text-[#2563EB] dark:text-[#60A5FA]'
+                : 'font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            <Icon className="h-4.5 w-4.5" />
+            <span className="leading-none">{tab.name}</span>
+          </Link>
+        );
+      })}
+
+      <button
+        type="button"
+        onClick={onOpenMore}
+        className={`min-w-[56px] min-h-[44px] px-2 py-1 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[11px] transition-colors cursor-pointer ${
+          isMoreActive
+            ? 'font-bold text-[#2563EB] dark:text-[#60A5FA]'
+            : 'font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+        }`}
+      >
+        <Menu className="h-4.5 w-4.5" />
+        <span className="leading-none">More</span>
+      </button>
+    </nav>
   );
 }
 

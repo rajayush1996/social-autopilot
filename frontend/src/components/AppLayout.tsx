@@ -2,12 +2,14 @@
 
 import React, { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import Sidebar from './Sidebar';
+import Sidebar, { MobileBottomNav } from './Sidebar';
 import Header from './Header';
 import { ToastProvider } from '../context/ToastContext';
 import { ThemeProvider } from '../context/ThemeContext';
 import ApiService from '@/services/apiService';
 import { User, isPublicPath } from '@/lib/api';
+import { ROUTE_PAGE_TITLES, STORAGE_KEYS } from '@/config/constants';
+import socketClient from '@/utils/socket';
 import { Sparkles } from 'lucide-react';
 
 function MinimalSaaSPageLoader({ message = 'Loading workspace...' }: { message?: string }) {
@@ -50,16 +52,24 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const [mounted, setMounted] = useState(false);
   const [hasToken, setHasToken] = useState(false);
   const [user, setUser] = useState<User | null>(null);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+
+  useEffect(() => {
+    setMobileNavOpen(false);
+  }, [pathname]);
 
   useEffect(() => {
     setMounted(true);
-    
-    const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null;
+
+    const token = typeof window !== 'undefined' ? localStorage.getItem(STORAGE_KEYS.AUTH_TOKEN) : null;
     const isPublic = isPublicPath(pathname);
     const isAuthRoute = pathname === '/login' || pathname === '/signup';
 
     if (!token) {
       setHasToken(false);
+      if (typeof window !== 'undefined') {
+        localStorage.removeItem(STORAGE_KEYS.USER_ID);
+      }
       if (!isPublic) {
         router.replace('/login');
       }
@@ -70,21 +80,35 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         ApiService.getMe()
           .then((u) => {
             setUser(u);
+            if (u?.id) {
+              localStorage.setItem(STORAGE_KEYS.USER_ID, u.id);
+              socketClient.joinUserRoom(u.id);
+            }
             router.replace('/dashboard');
           })
           .catch(() => {
             // Invalid / expired token: clear it so user can log in without loops
-            localStorage.removeItem('auth_token');
-            localStorage.removeItem('refresh_token');
+            localStorage.removeItem(STORAGE_KEYS.AUTH_TOKEN);
+            localStorage.removeItem(STORAGE_KEYS.REFRESH_TOKEN);
+            localStorage.removeItem(STORAGE_KEYS.USER_ID);
             setHasToken(false);
           });
       } else if (!isPublic) {
         ApiService.getMe()
-          .then((u) => setUser(u))
+          .then((u) => {
+            setUser(u);
+            if (u?.id) {
+              localStorage.setItem(STORAGE_KEYS.USER_ID, u.id);
+              socketClient.joinUserRoom(u.id);
+            }
+          })
           .catch(() => {});
       }
     }
   }, [pathname, router]);
+
+  const isAuthPage = pathname === '/login' || pathname === '/signup';
+  const isPublic = isPublicPath(pathname);
 
   // Automated Jugaad: Silent Background Heartbeat to keep Render awake & auto-sync queue
   useEffect(() => {
@@ -99,10 +123,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     }, 4 * 60 * 1000);
 
     return () => clearInterval(heartbeatInterval);
-  }, [mounted, hasToken]);
-
-  const isAuthPage = pathname === '/login' || pathname === '/signup';
-  const isPublic = isPublicPath(pathname);
+  }, [mounted, hasToken, isPublic]);
 
   if (!mounted) {
     return (
@@ -141,24 +162,32 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     );
   }
 
+  const pageTitle = ROUTE_PAGE_TITLES[pathname || ''] || 'Home';
+
   return (
     <ThemeProvider>
       <ToastProvider>
-        <div className="min-h-full flex bg-[var(--bg-app)] text-[var(--text-primary)] overflow-hidden font-sans w-screen h-screen" suppressHydrationWarning>
-          <Sidebar />
-          <div className="flex-1 h-screen flex flex-col overflow-hidden bg-[var(--bg-app)]">
-            {/* Top Navigation Header with Sunlight/Moon theme switcher */}
-            <Header userName={user?.name || 'Creator'} userRole={user?.role} />
+        <div className="min-h-screen flex bg-[var(--bg-app)] text-[var(--text-primary)] font-sans w-full" suppressHydrationWarning>
+          <Sidebar mobileOpen={mobileNavOpen} onCloseMobile={() => setMobileNavOpen(false)} />
+          <div className="flex-1 min-w-0 min-h-screen lg:h-screen flex flex-col lg:overflow-hidden bg-[var(--bg-app)]">
+            <Header
+              userName={user?.name || 'Creator'}
+              userRole={user?.role}
+              pageTitle={pageTitle}
+              onOpenMobileMenu={() => setMobileNavOpen(true)}
+            />
             
             <main className="flex-1 overflow-y-auto custom-scrollbar relative" suppressHydrationWarning>
               {/* Soft Ambient Depth Highlights */}
-              <div className="absolute top-0 right-1/4 w-96 h-96 bg-[var(--brand-accent)]/[0.04] rounded-full blur-3xl pointer-events-none" />
-              <div className="absolute bottom-10 left-1/4 w-96 h-96 bg-[var(--brand-cyan)]/[0.03] rounded-full blur-3xl pointer-events-none" />
+              <div className="hidden sm:block absolute top-0 right-1/4 w-96 h-96 bg-[var(--brand-accent)]/[0.04] rounded-full blur-3xl pointer-events-none" />
+              <div className="hidden sm:block absolute bottom-10 left-1/4 w-96 h-96 bg-[var(--brand-cyan)]/[0.03] rounded-full blur-3xl pointer-events-none" />
               
-              <div className="min-h-full py-6 sm:py-8 px-4 sm:px-6 md:px-8 lg:px-10 max-w-7xl 2xl:max-w-[1600px] mx-auto space-y-6 sm:space-y-8 relative z-10" suppressHydrationWarning>
+              <div className="min-h-full pt-5 pb-28 sm:pt-7 lg:py-8 px-4 sm:px-6 md:px-8 lg:px-10 max-w-7xl 2xl:max-w-[1600px] mx-auto space-y-6 sm:space-y-8 relative z-10" suppressHydrationWarning>
                 {children}
               </div>
             </main>
+
+            <MobileBottomNav onOpenMore={() => setMobileNavOpen(true)} />
           </div>
         </div>
       </ToastProvider>

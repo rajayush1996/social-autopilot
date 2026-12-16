@@ -1,10 +1,13 @@
 import { io, Socket } from 'socket.io-client';
 import CONFIG from '@/config';
-import accountEvents from './accountEvents';
+import { STORAGE_KEYS } from '@/config/constants';
+import accountEvents, { type AccountEventType } from './accountEvents';
 
 export interface AccountStatusPayload {
   platform: string;
-  action: 'CONNECTED' | 'DISCONNECTED';
+  action: AccountEventType;
+  connected?: boolean;
+  reason?: string;
   timestamp?: string;
 }
 
@@ -43,6 +46,9 @@ export const SOCKET_EVENTS = Object.freeze({
   POST_STATUS_CHANGED: 'post_status_changed',
   AI_CREDITS_UPDATED: 'ai_credits_updated',
   SYSTEM_NOTIFICATION: 'system_notification',
+  NOTIFICATION_NEW: 'notification:new',
+  CHECK_PLATFORM: 'check_platform',
+  CHECK_PLATFORM_RESPONSE: 'check_platform_response',
   CHECK_PLATFORM_CONNECTION: 'check_platform_connection',
   PLATFORM_CONNECTION_STATUS: 'platform_connection_status',
 });
@@ -54,6 +60,7 @@ export const SOCKET_EVENTS = Object.freeze({
 export class SocketClientManager {
   private socket: Socket | null = null;
   private isConnected: boolean = false;
+  private currentUserId: string | null = null;
 
   constructor() {
     // Lazy initialization on client side
@@ -96,7 +103,9 @@ export class SocketClientManager {
       this.isConnected = true;
       console.log('⚡ [SocketClientManager] Connected cleanly with Socket ID:', this.socket?.id);
 
-      const userId = typeof window !== 'undefined' ? localStorage.getItem('user_id') : null;
+      const userId =
+        this.currentUserId ||
+        (typeof window !== 'undefined' ? localStorage.getItem(STORAGE_KEYS.USER_ID) : null);
       if (userId) {
         this.joinUserRoom(userId);
       }
@@ -121,8 +130,11 @@ export class SocketClientManager {
    * Join private user room for targeted socket updates.
    */
   public joinUserRoom(userId: string) {
-    if (this.socket && userId) {
-      this.socket.emit(SOCKET_EVENTS.JOIN_USER_ROOM, userId);
+    if (!userId) return;
+    this.currentUserId = userId;
+    const socket = this.connect();
+    if (socket?.connected) {
+      socket.emit(SOCKET_EVENTS.JOIN_USER_ROOM, userId);
     }
   }
 
@@ -176,10 +188,10 @@ export class SocketClientManager {
     const socket = this.connect();
     if (!socket) return () => {};
 
-    socket.on('notification:new', callback);
+    socket.on(SOCKET_EVENTS.NOTIFICATION_NEW, callback);
     socket.on(SOCKET_EVENTS.SYSTEM_NOTIFICATION, callback);
     return () => {
-      socket.off('notification:new', callback);
+      socket.off(SOCKET_EVENTS.NOTIFICATION_NEW, callback);
       socket.off(SOCKET_EVENTS.SYSTEM_NOTIFICATION, callback);
     };
   }
@@ -189,13 +201,16 @@ export class SocketClientManager {
   }
 
   /**
-   * Send realtime WebSocket request to check if a specific platform is connected.
-   * Event: "check_platform" -> Payload: { platform: "LINKEDIN" }
+   * Send realtime WebSocket request to check if a specific platform is connected for the current user.
    */
   public checkPlatform(platform: string, userId?: string) {
     const socket = this.connect();
+    const resolvedUserId =
+      userId ||
+      this.currentUserId ||
+      (typeof window !== 'undefined' ? localStorage.getItem(STORAGE_KEYS.USER_ID) || undefined : undefined);
     if (socket) {
-      socket.emit('check_platform', { platform, userId });
+      socket.emit(SOCKET_EVENTS.CHECK_PLATFORM, { platform, userId: resolvedUserId });
     }
   }
 
@@ -210,13 +225,13 @@ export class SocketClientManager {
     const socket = this.connect();
     if (!socket) return () => {};
 
-    socket.on('check_platform', callback);
-    socket.on('check_platform_response', callback);
+    socket.on(SOCKET_EVENTS.CHECK_PLATFORM, callback);
+    socket.on(SOCKET_EVENTS.CHECK_PLATFORM_RESPONSE, callback);
     socket.on(SOCKET_EVENTS.PLATFORM_CONNECTION_STATUS, callback as any);
 
     return () => {
-      socket.off('check_platform', callback);
-      socket.off('check_platform_response', callback);
+      socket.off(SOCKET_EVENTS.CHECK_PLATFORM, callback);
+      socket.off(SOCKET_EVENTS.CHECK_PLATFORM_RESPONSE, callback);
       socket.off(SOCKET_EVENTS.PLATFORM_CONNECTION_STATUS, callback as any);
     };
   }

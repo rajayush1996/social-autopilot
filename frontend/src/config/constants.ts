@@ -62,3 +62,40 @@ export const POST_STATUS = {
   FAILED: 'FAILED',
   CANCELLED: 'CANCELLED',
 } as const;
+
+export const STORAGE_KEYS = {
+  AUTH_TOKEN: 'auth_token',
+  REFRESH_TOKEN: 'refresh_token',
+  USER_ID: 'user_id',
+  COMPOSER_STATE: 'autopilot_composer_state',
+  ONBOARDING_COMPLETED: 'onboarding_completed',
+  ENGAGEMENT_SETTINGS: 'engagement_studio_settings',
+} as const;
+
+export const COMPOSER_DEFAULTS = {
+  TONE: 'ENGAGING',
+  INPUT_SOURCE: 'PROMPT' as const,
+  EMOJI_DENSITY: 'BALANCED',
+  HASHTAG_COUNT: 'FOCUSED',
+  FORMAT_STYLE: 'PARAGRAPHS',
+  CONTENT_LENGTH: 'BALANCED',
+  MODE: 'SINGLE' as const,
+} as const;
+
+export const APP_BRAND = {
+  STUDIO_SUBTITLE: 'Social Publishing Studio',
+} as const;
+
+export const ROUTE_PAGE_TITLES: Record<string, string> = {
+  '/dashboard': 'Home',
+  '/composer': 'New Post',
+  '/posts': 'Posts',
+  '/schedules': 'Auto-Pilot',
+  '/analytics': 'Analytics',
+  '/engagement': 'Auto-Engage',
+  '/accounts': 'Channels',
+  '/settings': 'Brand & Settings',
+  '/profile': 'Account & Billing',
+  '/docs': 'Docs',
+  '/admin': 'Admin',
+} as const;

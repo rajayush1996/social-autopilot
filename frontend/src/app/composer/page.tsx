@@ -43,11 +43,13 @@ import {
   Monitor,
   Smartphone,
   TrendingUp,
+  ArrowRight,
+  Plus,
 } from 'lucide-react';
+import Link from 'next/link';
 import ApiService from '@/services/apiService';
 import CONFIG from '@/config';
 import { useToast } from '@/context/ToastContext';
-import SchedulingDispatcher from '@/components/SchedulingDispatcher';
 import LiquidUploadButton from '@/components/LiquidUploadButton';
 import PlatformIcon from '@/components/PlatformIcon';
 import ChannelTargetChips from '@/components/ChannelTargetChips';
@@ -65,6 +67,7 @@ import {
 import { SOCIAL_PLATFORMS, DEFAULT_ALLOWED_PLATFORMS, ALL_PLATFORMS, type PlatformKey, IMAGE_ASPECT_RATIOS, type ImageAspectRatio, ASPECT_RATIO_PRESETS } from '@/constants/platforms';
 import accountEvents from '@/utils/accountEvents';
 import socketClient from '@/utils/socket';
+import { STORAGE_KEYS } from '@/config/constants';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import {
   togglePlatformAction,
@@ -168,6 +171,7 @@ export default function ComposerPage() {
   const [selectedPreviewPlatform, setSelectedPreviewPlatform] = useState<PlatformKey>('LINKEDIN');
   const [portalMounted, setPortalMounted] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
+  const [mobileTab, setMobileTab] = useState<'WRITE' | 'PREVIEW' | 'SCHEDULE'>('WRITE');
 
   // Publish Mode State
   const [publishMode, setPublishMode] = useState<'NOW' | 'SCHEDULE'>('NOW');
@@ -189,8 +193,8 @@ export default function ComposerPage() {
     { id: 'def_5', name: 'author_name', value: '' },
   ]);
   const [variableValues, setVariableValues] = useState<Record<string, string>>({});
-  const [showDropdownPopover, setShowDropdownPopover] = useState(false);
-  const [showAddModal, setShowAddModal] = useState(false);
+  const [showSmartTagsSheet, setShowSmartTagsSheet] = useState(false);
+  const [smartTagsSheetMode, setSmartTagsSheetMode] = useState<'LIST' | 'FORM'>('LIST');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [tagNameInput, setTagNameInput] = useState('');
   const [tagCategoryInput, setTagCategoryInput] = useState<'link' | 'text' | 'website' | 'code' | 'author' | 'cta'>('link');
@@ -236,9 +240,15 @@ export default function ComposerPage() {
     // Check URL query parameters for 1-Click loops
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
+      const promptParam = params.get('prompt');
       const hookParam = params.get('hook');
       const tagsParam = params.get('tags');
       const scheduleTimeParam = params.get('scheduleTime');
+
+      if (promptParam) {
+        setTopic(promptParam);
+        dispatch(setTopicAction(promptParam));
+      }
 
       if (hookParam) {
         setTopic(hookParam);
@@ -502,6 +512,11 @@ export default function ComposerPage() {
 
       if (user) {
         setCurrentUser(user);
+        if (user.id && typeof window !== 'undefined') {
+          localStorage.setItem(STORAGE_KEYS.USER_ID, user.id);
+          socketClient.joinUserRoom(user.id);
+          PLATFORM_REGISTRY.forEach((platform) => socketClient.checkPlatform(platform.id, user.id));
+        }
       }
 
       const userAllowed = Array.isArray(user?.allowedPlatforms)
@@ -556,8 +571,8 @@ export default function ComposerPage() {
   useEffect(() => {
     socketClient.connect();
     fetchAccounts();
-    PLATFORM_REGISTRY.forEach((platform) => socketClient.checkPlatform(platform.id));
     window.addEventListener('focus', fetchAccounts);
+    const pollInterval = setInterval(fetchAccounts, CONFIG.POLLING_INTERVAL_MS);
 
     const unsubscribeSocket = socketClient.onAccountStatusChange((payload) => {
       fetchAccounts();
@@ -587,12 +602,13 @@ export default function ComposerPage() {
 
     return () => {
       window.removeEventListener('focus', fetchAccounts);
+      clearInterval(pollInterval);
       unsubscribeSocket();
       unsubscribePlatformStatus();
       unsubscribeNotification();
       unsubscribeEvents();
     };
-  }, []);
+  }, [fetchAccounts]);
 
   const handlePresetSelect = (presetText: string) => setTopic(presetText);
   const getCharCount = (plt: PlatformKey) => generatedDrafts[plt]?.length || 0;
@@ -780,6 +796,9 @@ export default function ComposerPage() {
         }
 
         toast.success('AI content generated for selected platforms!');
+        if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+          setMobileTab('PREVIEW');
+        }
       }
     } catch (err: any) {
       if (err.response?.status === 429) setAiLimitReached(true);
@@ -923,79 +942,112 @@ export default function ComposerPage() {
   }
 
   return (
-    <div className="space-y-6 sm:space-y-8 pb-12 animate-fadeIn w-full max-w-full 2xl:max-w-[1600px] mx-auto">
-      {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-[var(--border-color)]">
+    <div className="space-y-5 sm:space-y-6 pb-8 animate-fadeIn w-full max-w-full 2xl:max-w-[1600px] mx-auto">
+      {/* Crisp Studio Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[var(--border-color)]">
         <div>
-          <h1 className="text-3xl font-extrabold text-[var(--text-primary)] tracking-tight">Post Composer</h1>
-          <p className="text-[var(--text-secondary)] text-xs mt-1 font-medium">Create, optimize, and schedule social media content across platforms.</p>
+          <h1 className="text-xl sm:text-2xl font-extrabold text-[var(--text-primary)] tracking-tight">New Post</h1>
+          <p className="text-[var(--text-secondary)] text-xs mt-0.5 font-medium">
+            Write one idea, adapt it for each channel, and publish or schedule.
+          </p>
         </div>
-        <div className="inline-flex p-1.5 bg-[var(--bg-card)] border border-[var(--border-color)] rounded-xl gap-1.5 shadow-sm">
-          <button onClick={() => setComposerMode('SINGLE')} className={`px-4 py-2 rounded-lg text-xs font-bold transition-all duration-200 flex items-center gap-2 ${composerMode === 'SINGLE' ? 'bg-[#2563EB] text-white shadow-sm' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-input)] font-medium'}`}>
-            <PenTool className="h-4 w-4" /> Single Post
-          </button>
-          <button
-            onClick={() => setComposerMode('RECURRING')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all duration-300 flex items-center gap-2 ${composerMode === 'RECURRING'
-                ? 'bg-[#2563EB] text-white shadow-sm'
-                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-input)] font-medium'
-              }`}
-          >            <AlarmClock className="h-4 w-4 text-indigo-300" /> Auto-Pilot Schedule
-          </button>
-        </div>
+
+        <Link
+          href="/schedules"
+          className="inline-flex items-center justify-between sm:justify-center gap-2 min-h-[40px] px-3.5 py-2 rounded-xl bg-[var(--bg-card)] hover:bg-[var(--bg-input)] border border-[var(--border-color)] text-xs font-bold text-[var(--text-secondary)] hover:text-[#2563EB] transition-colors shrink-0"
+        >
+          <span className="flex items-center gap-1.5">
+            <AlarmClock className="h-3.5 w-3.5 text-[#2563EB]" />
+            <span>Recurring Auto-Pilot</span>
+          </span>
+          <ArrowRight className="h-3.5 w-3.5" />
+        </Link>
       </div>
 
-      {composerMode === 'SINGLE' && (
-        <div className="space-y-8 animate-fadeIn">
-          {/* Main Grid: col-span-5 and col-span-7 layout strictly matches your screenshot proportion */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+      {/* Sticky Mobile 3-Tab Switcher (<lg) */}
+      {(() => {
+        const hasAnyDraft = platforms.some((p) => Boolean(generatedDrafts[p]?.trim()));
+        return (
+          <div className="lg:hidden sticky top-0 z-20 -mx-1 px-1 py-1.5 bg-[var(--bg-app)]/95 backdrop-blur-md">
+            <div className="grid grid-cols-3 gap-1 p-1 bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl shadow-xs">
+              <button
+                type="button"
+                onClick={() => setMobileTab('WRITE')}
+                className={`min-h-[40px] rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                  mobileTab === 'WRITE'
+                    ? 'bg-[#2563EB] text-white shadow-xs'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <PenTool className="w-3.5 h-3.5" />
+                <span>Write</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setMobileTab('PREVIEW')}
+                className={`min-h-[40px] rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                  mobileTab === 'PREVIEW'
+                    ? 'bg-[#2563EB] text-white shadow-xs'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <Maximize2 className="w-3.5 h-3.5" />
+                <span>Preview</span>
+                {hasAnyDraft && (
+                  <span className={`w-1.5 h-1.5 rounded-full ${mobileTab === 'PREVIEW' ? 'bg-white' : 'bg-emerald-500'}`} />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => setMobileTab('SCHEDULE')}
+                className={`min-h-[40px] rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                  mobileTab === 'SCHEDULE'
+                    ? 'bg-[#2563EB] text-white shadow-xs'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <Calendar className="w-3.5 h-3.5" />
+                <span>Schedule</span>
+              </button>
+            </div>
+          </div>
+        );
+      })()}
 
-            {/* Left Column (Wider matching the image): Controls */}
-            <div className="lg:col-span-7 space-y-6 xl:col-span-7">
+      <div className="space-y-6 animate-fadeIn">
+          {/* Main Grid */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+
+            {/* Left Column: Controls */}
+            <div className={`lg:col-span-7 space-y-5 xl:col-span-7 ${mobileTab === 'PREVIEW' ? 'hidden lg:block' : 'block'}`}>
 
               {/* Step 1: Prompt Input */}
-              <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-5 md:p-6 space-y-5 shadow-sm">
+              <div className={`bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-4 sm:p-5 md:p-6 space-y-4 shadow-xs ${mobileTab === 'WRITE' ? 'block' : 'hidden lg:block'}`}>
                 <div className="flex items-center justify-between pb-3 border-b border-[var(--border-color)]">
                   <h2 className="text-xs font-bold uppercase tracking-wider text-[#2563EB] flex items-center gap-2">
-                    <Sparkles className="h-4 w-4" /> 1. Enter Topic or Prompt
+                    <Sparkles className="h-4 w-4" /> 1. Topic & Voice
                   </h2>
-                </div>
-
-                {/* Active Brand Voice & Niche Banner (Applies directly to this Single Post) */}
-                <div className="flex items-center justify-between p-3 bg-gradient-to-r from-blue-500/10 via-indigo-500/10 to-transparent border border-blue-500/20 rounded-xl flex-wrap gap-2.5">
-                  <div className="flex items-center gap-2 overflow-hidden">
-                    <Compass className="w-4 h-4 text-[#2563EB] shrink-0" />
-                    <span className="text-xs font-bold text-[var(--text-primary)] shrink-0">
-                      Active Brand Voice:
-                    </span>
-                    {currentUser?.brandContext ? (
-                      <span className="text-[11px] font-bold text-[#2563EB] dark:text-[#60A5FA] bg-[#2563EB]/10 px-2.5 py-0.5 rounded-lg border border-[#2563EB]/25 truncate max-w-[260px] sm:max-w-md inline-block" title={currentUser.brandContext}>
-                        {currentUser.brandContext}
-                      </span>
-                    ) : (
-                      <span className="text-[11px] font-semibold text-amber-600 dark:text-amber-400 bg-amber-500/10 px-2.5 py-0.5 rounded-lg border border-amber-500/25">
-                        Default Brand Voice (No custom niche set)
-                      </span>
-                    )}
-                  </div>
                   <button
                     type="button"
                     onClick={() => setShowPersonaModal(true)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-extrabold transition-all cursor-pointer shadow-xs shrink-0"
+                    className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1 rounded-xl bg-[var(--bg-input)] hover:bg-[#2563EB]/10 border border-[var(--border-color)] hover:border-[#2563EB]/30 text-xs font-bold text-[var(--text-primary)] hover:text-[#2563EB] transition-colors cursor-pointer shrink-0"
                     title="Customize or switch your brand voice and niche"
                   >
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>Edit Brand Voice</span>
+                    <Compass className="w-3.5 h-3.5 text-[#2563EB] shrink-0" />
+                    <span className="truncate max-w-[130px] sm:max-w-[200px]">
+                      {currentUser?.brandContext ? currentUser.brandContext : 'Default Voice'}
+                    </span>
+                    <span className="text-[#2563EB] font-bold">· Edit</span>
                   </button>
                 </div>
 
-                {/* Input Mode Switcher (Custom Prompt vs Summarize Article URL) */}
+                {/* Input Mode Switcher + Starter Presets */}
                 <div className="flex items-center justify-between pb-2 border-b border-[var(--border-color)]/70 flex-wrap gap-2">
                   <div className="inline-flex p-1 bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl gap-1">
                     <button
                       type="button"
                       onClick={() => setInputSource('PROMPT')}
-                      className={`px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition-all cursor-pointer ${
+                      className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                         inputSource === 'PROMPT'
                           ? 'bg-[#2563EB] text-white shadow-xs'
                           : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -1006,19 +1058,19 @@ export default function ComposerPage() {
                     <button
                       type="button"
                       onClick={() => setInputSource('URL')}
-                      className={`px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition-all cursor-pointer ${
+                      className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                         inputSource === 'URL'
                           ? 'bg-[#2563EB] text-white shadow-xs'
                           : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                       }`}
                     >
-                      Summarize Article URL
+                      Article URL
                     </button>
                   </div>
 
                   {/* Starter Presets */}
-                  <div className="flex items-center gap-1.5 overflow-x-auto">
-                    <span className="text-[11px] font-bold text-[var(--text-secondary)]">Presets:</span>
+                  <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none max-w-full">
+                    <span className="text-[11px] font-bold text-[var(--text-secondary)] shrink-0">Ideas:</span>
                     {[
                       { label: 'Product Launch', text: 'Excited to announce the launch of our new product feature! Here is why we built it and what it unlocks for users:' },
                       { label: 'Tech Insight', text: '3 critical lessons we learned while scaling our background processing architecture:' },
@@ -1028,7 +1080,7 @@ export default function ComposerPage() {
                         key={idx}
                         type="button"
                         onClick={() => setTopic(p.text)}
-                        className="text-[11px] font-bold px-2.5 py-1 bg-[var(--bg-input)] hover:bg-[#2563EB] hover:text-white text-[var(--text-secondary)] border border-[var(--border-color)] rounded-lg transition-all cursor-pointer whitespace-nowrap"
+                        className="min-h-[34px] text-[11px] font-bold px-2.5 py-1 bg-[var(--bg-input)] hover:bg-[#2563EB] hover:text-white text-[var(--text-secondary)] border border-[var(--border-color)] rounded-lg transition-all cursor-pointer whitespace-nowrap shrink-0"
                       >
                         {p.label}
                       </button>
@@ -1058,65 +1110,37 @@ export default function ComposerPage() {
                       <PenTool className="w-3.5 h-3.5 text-[#2563EB]" /> Post Prompt & Topic
                     </label>
 
-                    <div className="flex items-center gap-2.5">
+                    <div className="flex items-center gap-2 flex-wrap">
                       {/* 1. Improve with AI Button */}
                       <button
                         type="button"
                         onClick={handleEnhancePrompt}
                         disabled={isEnhancing || !topic || !topic.trim()}
-                        className="bg-[#2563EB] hover:bg-blue-700 text-white border border-[#2563EB] text-xs font-extrabold rounded-xl px-3.5 py-2 transition-all shadow-xs flex items-center gap-2 cursor-pointer disabled:opacity-40"
+                        className="min-h-[38px] bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-bold rounded-xl px-3 py-1.5 transition-all shadow-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
                         title="AI will improve and structure your prompt for better engagement"
                       >
-                        <Wand2 className={`w-4 h-4 ${isEnhancing ? 'animate-spin' : ''}`} />
+                        <Wand2 className={`w-3.5 h-3.5 ${isEnhancing ? 'animate-spin' : ''}`} />
                         <span>{isEnhancing ? 'Improving...' : 'Improve with AI'}</span>
                       </button>
 
-                      {/* 2. Smart Tags Dropdown */}
-                      <div className="relative">
-                        <button
-                          type="button"
-                          onClick={() => setShowDropdownPopover(!showDropdownPopover)}
-                          className="bg-[#2563EB] hover:bg-blue-700 text-white border border-[#2563EB] text-xs font-extrabold rounded-xl px-3.5 py-2 transition-all shadow-xs flex items-center gap-2 cursor-pointer group"
-                        >
-                          <Sparkles className="w-3.5 h-3.5" />
-                          <span>Saved Variables</span>
-                          {savedPlaceholders.length > 0 && (
-                            <span className="bg-white text-[#2563EB] text-[10px] font-extrabold px-2 py-0.5 rounded-full ml-0.5 transition-colors">
-                              {savedPlaceholders.length}
-                            </span>
-                          )}
-                        </button>
-
-                        {showDropdownPopover && (
-                          <div className="absolute right-0 top-full mt-2 w-80 bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl shadow-2xl z-50 p-2.5 animate-fadeIn overflow-hidden backdrop-blur-xl">
-                            <div className="flex items-center justify-between px-3 py-2 border-b border-[var(--border-color)] mb-2">
-                              <span className="text-xs font-extrabold text-[var(--text-primary)]">Your Saved Variables</span>
-                              <button onClick={() => { setShowDropdownPopover(false); setShowAddModal(true); }} className="text-xs text-[#2563EB] hover:underline font-bold">
-                                + Add New
-                              </button>
-                            </div>
-                            <div className="max-h-60 overflow-y-auto space-y-1 px-1 custom-scrollbar">
-                              {savedPlaceholders.map((item) => (
-                                <div key={item.id} className="flex items-center justify-between p-2 hover:bg-[var(--bg-input)] rounded-xl group transition-all cursor-pointer" onClick={() => { insertPlaceholderAtCursor(`{{${item.name}}}`); setShowDropdownPopover(false); }}>
-                                  <div className="flex items-center gap-3 overflow-hidden">
-                                    <div className="w-8 h-8 rounded-xl bg-[#2563EB]/10 text-[#2563EB] flex items-center justify-center shrink-0">
-                                      {getPlaceholderIcon(item.name)}
-                                    </div>
-                                    <div className="flex flex-col">
-                                      <span className="text-xs font-extrabold text-[var(--text-primary)] group-hover:text-[#2563EB] transition-colors">{`{{${item.name.toUpperCase()}}}`}</span>
-                                      <span className="text-[10px] text-[var(--text-secondary)] truncate w-36 font-medium">{item.value || 'Click to insert in prompt...'}</span>
-                                    </div>
-                                  </div>
-                                  <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity" onClick={(e) => e.stopPropagation()}>
-                                    <button onClick={() => { setEditingId(item.id); setTagNameInput(item.name); setTagValueInput(item.value); setShowDropdownPopover(false); setShowAddModal(true); }} className="p-1.5 text-slate-400 hover:text-[#2563EB] hover:bg-[#2563EB]/10 rounded-lg transition-all"><Edit2 className="w-3.5 h-3.5" /></button>
-                                    <button onClick={() => handleDeletePlaceholder(item)} className="p-1.5 text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 rounded-lg transition-all"><Trash2 className="w-3.5 h-3.5" /></button>
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
+                      {/* 2. Unified Smart Tags Sheet Trigger */}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSmartTagsSheetMode('LIST');
+                          setEditingId(null);
+                          setShowSmartTagsSheet(true);
+                        }}
+                        className="min-h-[38px] bg-[var(--bg-input)] hover:bg-[#2563EB]/10 text-[var(--text-primary)] hover:text-[#2563EB] border border-[var(--border-color)] hover:border-[#2563EB]/30 text-xs font-bold rounded-xl px-3 py-1.5 transition-all flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <TagIcon className="w-3.5 h-3.5 text-[#2563EB]" />
+                        <span>Smart Tags</span>
+                        {savedPlaceholders.length > 0 && (
+                          <span className="bg-[#2563EB]/15 text-[#2563EB] dark:text-[#60A5FA] text-[10px] font-bold px-1.5 py-0.5 rounded-full">
+                            {savedPlaceholders.length}
+                          </span>
                         )}
-                      </div>
+                      </button>
                     </div>
                   </div>
 
@@ -1277,50 +1301,56 @@ export default function ComposerPage() {
                     />
                   </div>
 
-                  {/* Advanced Directives Accordion (Expand / Shrink Toggle) */}
+                  {/* Tone Horizontal Pills (1-Tap Selection) */}
+                  <div className="pt-3 border-t border-[var(--border-color)] space-y-2">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider">
+                        Writing Tone
+                      </label>
+                      <span className="text-[11px] font-medium text-[#2563EB]">
+                        {TONE_OPTIONS.find((t) => t.value === tone)?.hint || ''}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none pb-0.5">
+                      {TONE_OPTIONS.map((t) => {
+                        const active = tone === t.value;
+                        return (
+                          <button
+                            key={t.value}
+                            type="button"
+                            onClick={() => setTone(t.value)}
+                            className={`min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 border ${
+                              active
+                                ? 'bg-[#2563EB] text-white border-[#2563EB] shadow-xs'
+                                : 'bg-[var(--bg-input)] text-[var(--text-secondary)] border-[var(--border-color)] hover:text-[var(--text-primary)] hover:border-[#2563EB]/30'
+                            }`}
+                          >
+                            {t.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* More Writing Options Accordion */}
                   <div className="pt-2 border-t border-[var(--border-color)]">
                     <button
                       type="button"
                       onClick={() => setShowAdvanced(!showAdvanced)}
-                      className="w-full flex items-center justify-between py-2 text-xs font-bold text-[var(--text-secondary)] hover:text-[#2563EB] transition-colors cursor-pointer group"
+                      className="w-full min-h-[40px] flex items-center justify-between py-2 text-xs font-bold text-[var(--text-secondary)] hover:text-[#2563EB] transition-colors cursor-pointer group"
                     >
                       <span className="flex items-center gap-2">
                         <SlidersHorizontal className="w-4 h-4 text-[#2563EB]" />
-                        <span>Advanced Directives (Tone, Length, Format, Emojis, Hashtags)</span>
+                        <span>Length, Format, Emojis & Hashtags</span>
                       </span>
                       <span className="flex items-center gap-1 text-[11px] font-bold text-[var(--text-secondary)] group-hover:text-[#2563EB]">
-                        {showAdvanced ? 'Hide Options' : 'Customize'}
+                        {showAdvanced ? 'Hide' : 'Customize'}
                         {showAdvanced ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
                       </span>
                     </button>
 
                     {showAdvanced && (
-                      <div className="mt-3 p-4 bg-[var(--bg-input)]/60 border border-[var(--border-color)] rounded-2xl space-y-4 animate-fadeIn">
-                        {/* 1. Tone of Voice Dropdown */}
-                        <div className="space-y-1.5">
-                          <label className="text-xs font-extrabold text-[var(--text-secondary)] uppercase tracking-wider block flex items-center justify-between">
-                            <span>Tone of Voice</span>
-                            <span className="text-[11px] font-medium text-[#2563EB] lowercase">
-                              {TONE_OPTIONS.find((t) => t.value === tone)?.hint || ''}
-                            </span>
-                          </label>
-                          <div className="relative">
-                            <select
-                              value={tone}
-                              onChange={(e) => setTone(e.target.value)}
-                              className="w-full appearance-none bg-[var(--bg-card)] border border-[var(--border-color)] text-[var(--text-primary)] text-xs font-bold rounded-xl px-4 py-2.5 pr-10 outline-none focus:border-[#2563EB] cursor-pointer transition-all shadow-xs"
-                            >
-                              {TONE_OPTIONS.map((t) => (
-                                <option key={t.value} value={t.value} className="bg-[var(--bg-card)] text-[var(--text-primary)] py-1 font-bold">
-                                  {t.label} — {t.hint}
-                                </option>
-                              ))}
-                            </select>
-                            <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3.5 text-[var(--text-secondary)]">
-                              <ChevronDown className="w-4 h-4" />
-                            </div>
-                          </div>
-                        </div>
+                      <div className="mt-2 p-3.5 bg-[var(--bg-input)]/60 border border-[var(--border-color)] rounded-2xl space-y-3.5 animate-fadeIn">
 
                         {/* 2. Post Length & Format Layout Dropdowns */}
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-[var(--border-color)]/60">
@@ -1417,25 +1447,35 @@ export default function ComposerPage() {
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={handleAIGenerate}
-                  disabled={generating || !topic || platforms.length === 0}
-                  className="w-full flex items-center justify-center gap-2 py-3 bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 hover:from-blue-700 hover:to-indigo-700 text-white rounded-xl font-extrabold text-xs sm:text-sm transition-all disabled:opacity-50 shadow-sm cursor-pointer mt-2"
-                >
-                  {generating ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-                  <span>{generating ? 'Drafting Channel Previews...' : 'Generate Channel Previews'}</span>
-                </button>
+                <div className="flex items-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={handleAIGenerate}
+                    disabled={generating || !topic || platforms.length === 0}
+                    className="flex-1 min-h-[46px] flex items-center justify-center gap-2 py-3 px-4 bg-[#2563EB] hover:bg-blue-600 text-white rounded-xl font-bold text-xs sm:text-sm transition-all disabled:opacity-50 shadow-sm cursor-pointer"
+                  >
+                    {generating ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+                    <span>{generating ? 'Drafting Previews...' : 'Generate Channel Previews'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMobileTab('PREVIEW')}
+                    className="lg:hidden min-h-[46px] px-3.5 rounded-xl bg-[var(--bg-input)] border border-[var(--border-color)] text-xs font-bold text-[var(--text-primary)] flex items-center gap-1 shrink-0 cursor-pointer"
+                  >
+                    <span>Preview</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
 
               {/* Step 2: Post Images / Media */}
-              <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-5 md:p-6 shadow-sm space-y-4">
+              <div className={`bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-4 sm:p-5 md:p-6 shadow-xs space-y-4 ${mobileTab === 'WRITE' ? 'block' : 'hidden lg:block'}`}>
                 <div className="flex items-center justify-between pb-3 border-b border-[var(--border-color)]">
                   <div className="flex items-center gap-2 text-xs font-bold uppercase text-[#2563EB]">
-                    <ImageIcon className="h-4 w-4" /> 2. Post Image & Media
+                    <ImageIcon className="h-4 w-4" /> 2. Image & Media
                   </div>
-                  <span className="text-[10px] bg-blue-50 dark:bg-blue-900/30 text-[#2563EB] font-extrabold px-2.5 py-0.5 rounded-full border border-blue-200 dark:border-blue-800">
-                    More Engagement
+                  <span className="text-[10px] bg-blue-50 dark:bg-blue-900/30 text-[#2563EB] font-bold px-2.5 py-0.5 rounded-full border border-blue-200 dark:border-blue-800">
+                    Optional
                   </span>
                 </div>
 
@@ -1446,7 +1486,7 @@ export default function ComposerPage() {
                     onClick={() => {
                       setMediaMode('AI_IMAGE');
                     }}
-                    className={`py-2.5 px-3 rounded-xl border text-center font-extrabold text-xs transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                    className={`min-h-[44px] py-2 px-2.5 rounded-xl border text-center font-bold text-xs transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                       mediaMode === 'AI_IMAGE'
                         ? 'bg-[#2563EB] text-white border-[#2563EB] shadow-xs'
                         : 'bg-[var(--bg-input)] border-[var(--border-color)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[#2563EB]/40'
@@ -1729,8 +1769,8 @@ export default function ComposerPage() {
                 )}
               </div>
 
-              {/* Step 3: Publish & Schedule (Master Execution Studio) */}
-              <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-5 md:p-6 shadow-sm space-y-5">
+              {/* Step 3: Publish & Schedule */}
+              <div className={`bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-4 sm:p-5 md:p-6 shadow-xs space-y-5 ${mobileTab === 'SCHEDULE' ? 'block' : 'hidden lg:block'}`}>
                 {/* Header with Step Identity & Destination Count */}
                 <div className="flex items-center justify-between pb-3 border-b border-[var(--border-color)]">
                   <div className="flex items-center gap-2 text-xs font-bold uppercase text-[#2563EB]">
@@ -1738,30 +1778,30 @@ export default function ComposerPage() {
                   </div>
                   <div className="flex items-center gap-1.5">
                     {platforms.length > 0 ? (
-                      <span className="text-[10px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-extrabold px-2.5 py-0.5 rounded-full border border-emerald-500/20 flex items-center gap-1">
-                        <CheckCircle2 className="w-3 h-3" /> {platforms.length} {platforms.length === 1 ? 'Channel' : 'Channels'} Selected
+                      <span className="text-[10px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold px-2.5 py-0.5 rounded-full border border-emerald-500/20 flex items-center gap-1">
+                        <CheckCircle2 className="w-3 h-3" /> {platforms.length} {platforms.length === 1 ? 'Channel' : 'Channels'}
                       </span>
                     ) : (
-                      <span className="text-[10px] bg-amber-500/10 text-amber-600 dark:text-amber-400 font-extrabold px-2.5 py-0.5 rounded-full border border-amber-500/20">
+                      <span className="text-[10px] bg-amber-500/10 text-amber-600 dark:text-amber-400 font-bold px-2.5 py-0.5 rounded-full border border-amber-500/20">
                         No Channel Selected
                       </span>
                     )}
                   </div>
                 </div>
 
-                {/* 1. High-Visibility Segmented Hero Switcher */}
+                {/* 1. Segmented Hero Switcher */}
                 <div className="p-1 bg-[var(--bg-input)] border border-[var(--border-color)] rounded-2xl grid grid-cols-2 gap-1.5">
                   <button
                     type="button"
                     onClick={() => setPublishMode('NOW')}
-                    className={`py-2.5 px-4 rounded-xl text-xs font-extrabold transition-all cursor-pointer flex items-center justify-center gap-2 ${
+                    className={`min-h-[44px] py-2 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-2 ${
                       publishMode === 'NOW'
-                        ? 'bg-[#2563EB] text-white shadow-sm'
+                        ? 'bg-[#2563EB] text-white shadow-xs'
                         : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-card)]/50'
                     }`}
                   >
                     <Zap className="w-4 h-4" />
-                    <span>Publish Immediately</span>
+                    <span>Publish Now</span>
                   </button>
                   <button
                     type="button"
@@ -1771,14 +1811,14 @@ export default function ComposerPage() {
                         applySchedulePreset('TOMORROW_MORNING');
                       }
                     }}
-                    className={`py-2.5 px-4 rounded-xl text-xs font-extrabold transition-all cursor-pointer flex items-center justify-center gap-2 ${
+                    className={`min-h-[44px] py-2 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-2 ${
                       publishMode === 'SCHEDULE'
-                        ? 'bg-[#2563EB] text-white shadow-sm'
+                        ? 'bg-[#2563EB] text-white shadow-xs'
                         : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-card)]/50'
                     }`}
                   >
                     <Calendar className="w-4 h-4" />
-                    <span>Schedule for Later</span>
+                    <span>Schedule Later</span>
                   </button>
                 </div>
 
@@ -1855,29 +1895,29 @@ export default function ComposerPage() {
                   </div>
                 )}
 
-                {/* 3. Engagement Boost: Auto-Post First Comment (Dedicated Add-on Drawer) */}
+                {/* 3. Post-Publish Options (Collapsible First Comment Drawer) */}
                 <div className="border border-[var(--border-color)] rounded-2xl overflow-hidden bg-[var(--bg-input)]/30">
                   <button
                     type="button"
                     onClick={() => setShowFirstCommentDrawer(!showFirstCommentDrawer)}
-                    className="w-full px-4 py-3 flex items-center justify-between hover:bg-[var(--bg-input)]/60 transition-colors cursor-pointer text-left"
+                    className="w-full min-h-[48px] px-4 py-3 flex items-center justify-between hover:bg-[var(--bg-input)]/60 transition-colors cursor-pointer text-left"
                   >
-                    <div className="flex items-center gap-2">
-                      <div className="w-6 h-6 rounded-lg bg-[#2563EB]/10 text-[#2563EB] flex items-center justify-center shrink-0">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-7 h-7 rounded-lg bg-[#2563EB]/10 text-[#2563EB] flex items-center justify-center shrink-0">
                         <MessageSquare className="w-3.5 h-3.5" />
                       </div>
                       <div>
-                        <span className="text-xs font-extrabold text-[var(--text-primary)] block">Auto-Post First Comment</span>
-                        <span className="text-[10px] text-[var(--text-secondary)] font-medium">Keep links out of the main post to boost reach</span>
+                        <span className="text-xs font-bold text-[var(--text-primary)] block">Post-Publish Options · First Comment</span>
+                        <span className="text-[11px] text-[var(--text-secondary)] font-medium">Keep links out of the main post to protect reach</span>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 shrink-0">
                       {firstComment.trim() ? (
-                        <span className="text-[10px] font-extrabold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20">
+                        <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20">
                           Active
                         </span>
                       ) : (
-                        <span className="text-[10px] font-bold text-[var(--text-secondary)]">
+                        <span className="text-[10px] font-semibold text-[var(--text-secondary)]">
                           Optional
                         </span>
                       )}
@@ -1974,8 +2014,8 @@ export default function ComposerPage() {
             </div>
 
             {/* Right Column: Realistic Social Media Preview Feed */}
-            <div className="lg:col-span-5 space-y-6 xl:col-span-5">
-              <div className="sticky top-6">
+            <div className={`lg:col-span-5 space-y-5 xl:col-span-5 ${mobileTab === 'PREVIEW' ? 'block' : 'hidden lg:block'}`}>
+              <div className="lg:sticky lg:top-6">
                 <div className="flex items-center justify-between mb-3.5 flex-wrap gap-2">
                   <div className="flex items-center gap-2">
                     <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">Social Feed Preview</h2>
@@ -2302,44 +2342,72 @@ export default function ComposerPage() {
                     </div>
                   );
                 })()}
+
+                {/* Mobile Next/Back Thumb Bar inside Preview Tab */}
+                <div className="lg:hidden flex items-center gap-2 mt-4">
+                  <button
+                    type="button"
+                    onClick={() => setMobileTab('WRITE')}
+                    className="min-h-[44px] px-4 rounded-xl bg-[var(--bg-card)] border border-[var(--border-color)] text-xs font-bold text-[var(--text-primary)] cursor-pointer"
+                  >
+                    ← Edit Topic
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMobileTab('SCHEDULE')}
+                    className="flex-1 min-h-[44px] px-4 rounded-xl bg-[#2563EB] hover:bg-blue-600 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
+                  >
+                    <span>Next: Schedule & Publish</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
             </div>
 
           </div>
         </div>
-      )}
 
-      {/* Full Screen Modal View Logic */}
+      {/* Full Screen Modal View: Swipeable Horizontal Carousel on Mobile, Grid on Desktop */}
       {isFullscreenPreview && portalMounted && createPortal(
-        <div className="fixed inset-0 z-[999999] bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 md:p-8 overflow-hidden animate-fadeIn">
-          <div className="relative bg-[var(--bg-card)] border border-[var(--border-color)] rounded-3xl w-[94vw] max-w-7xl h-[90vh] max-h-[880px] overflow-hidden flex flex-col shadow-2xl my-auto pointer-events-auto">
+        <div className="fixed inset-0 z-[999999] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-5 md:p-8 overflow-hidden animate-fadeIn">
+          <div className="relative bg-[var(--bg-card)] border border-[var(--border-color)] rounded-t-3xl sm:rounded-3xl w-full sm:w-[94vw] max-w-7xl h-[92dvh] sm:h-[90vh] max-h-[900px] overflow-hidden flex flex-col shadow-2xl pointer-events-auto">
 
             {/* Modal Header */}
-            <div className="flex items-center justify-between px-6 py-5 border-b border-[var(--border-color)] bg-[var(--bg-card)] shrink-0">
-              <div className="flex items-center gap-3.5">
-                <div className="p-3 bg-[#2563EB]/10 rounded-2xl border border-[#2563EB]/20 text-[#2563EB]">
-                  <Maximize2 className="h-6 w-6" />
+            <div className="flex items-center justify-between px-4 sm:px-6 py-4 sm:py-5 border-b border-[var(--border-color)] bg-[var(--bg-card)] shrink-0 gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="p-2.5 bg-[#2563EB]/10 rounded-xl border border-[#2563EB]/20 text-[#2563EB] shrink-0">
+                  <Maximize2 className="h-5 w-5" />
                 </div>
-                <div>
-                  <h3 className="text-lg font-extrabold text-[var(--text-primary)] flex items-center gap-2.5">
-                    Multi-Channel Studio Grid
-                    <span className="text-xs bg-[#2563EB]/10 text-[#2563EB] border border-[#2563EB]/20 px-3 py-0.5 rounded-full uppercase tracking-wider font-extrabold">All Channels</span>
+                <div className="min-w-0">
+                  <h3 className="text-sm sm:text-lg font-bold text-[var(--text-primary)] flex items-center gap-2 truncate">
+                    <span>Channel Previews</span>
+                    <span className="text-[11px] bg-[#2563EB]/10 text-[#2563EB] px-2.5 py-0.5 rounded-full font-bold shrink-0">
+                      {platforms.length} {platforms.length === 1 ? 'Channel' : 'Channels'}
+                    </span>
                   </h3>
-                  <p className="text-xs text-[var(--text-secondary)] mt-0.5">Compare, refine, and customize dispatches across all your active channels side-by-side</p>
+                  <p className="text-xs text-[var(--text-secondary)] truncate hidden sm:block">
+                    Compare, refine, and customize drafts across all active channels
+                  </p>
+                  <p className="text-[11px] text-[var(--text-secondary)] sm:hidden">
+                    Swipe horizontally to compare channels
+                  </p>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
-                <button type="button" onClick={() => setIsFullscreenPreview(false)} className="flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-[#2563EB] hover:bg-blue-600 text-white text-xs font-extrabold transition-all shadow-md active:scale-95 cursor-pointer">
-                  <Minimize2 className="h-4 w-4" /> Close View
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => setIsFullscreenPreview(false)}
+                className="min-h-[40px] flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#2563EB] hover:bg-blue-600 text-white text-xs font-bold transition-all shadow-xs cursor-pointer shrink-0"
+              >
+                <Minimize2 className="h-4 w-4" />
+                <span>Done</span>
+              </button>
             </div>
 
-            {/* Modal Body (Matches standard App background so cards pop out) */}
-            <div className="p-6 md:p-8 overflow-y-auto flex-1 min-h-0 bg-[var(--bg-input)] custom-scrollbar flex flex-col justify-start">
+            {/* Modal Body */}
+            <div className="p-4 sm:p-6 md:p-8 overflow-y-auto flex-1 min-h-0 bg-[var(--bg-input)] custom-scrollbar flex flex-col justify-start pb-safe">
               {platforms.length === 0 ? (
-                <div className="bg-[var(--bg-card)] border border-[var(--border-color)] border-dashed rounded-3xl p-12 text-center space-y-3 max-w-lg mx-auto my-auto shadow-sm">
+                <div className="bg-[var(--bg-card)] border border-[var(--border-color)] border-dashed rounded-2xl p-10 text-center space-y-3 max-w-lg mx-auto my-auto shadow-xs">
                   <div className="w-12 h-12 bg-[var(--bg-input)] rounded-full flex items-center justify-center mx-auto mb-2">
                     <Info className="h-5 w-5 text-[var(--text-secondary)]" />
                   </div>
@@ -2347,30 +2415,40 @@ export default function ComposerPage() {
                   <p className="text-[var(--text-secondary)] text-sm">Close this view and select channels to preview drafts.</p>
                 </div>
               ) : (
-                /* FIX 1: Added 'flex-1 items-stretch' to force grid items to take full height */
-                <div className={`flex-1 grid gap-6 items-stretch w-full ${platforms.length === 1 ? 'grid-cols-1 w-full max-w-5xl mx-auto' : platforms.length === 2 ? 'grid-cols-1 lg:grid-cols-2 w-full' : 'grid-cols-1 lg:grid-cols-3 w-full'}`}>
+                <div
+                  className={`flex lg:grid gap-4 lg:gap-6 items-stretch w-full overflow-x-auto lg:overflow-visible snap-x snap-mandatory pb-2 lg:pb-0 ${
+                    platforms.length === 1
+                      ? 'lg:grid-cols-1 lg:max-w-4xl lg:mx-auto'
+                      : platforms.length === 2
+                      ? 'lg:grid-cols-2'
+                      : 'lg:grid-cols-3'
+                  }`}
+                >
                   {platforms.map((platform: PlatformKey) => {
                     const platformDefinition = getPlatformDefinition(platform);
                     const charCount = getCharCount(platform);
                     return (
-                      <div key={platform} className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-3xl p-6 md:p-8 shadow-sm space-y-6 flex flex-col w-full h-full shrink-0 transition-shadow hover:shadow-md">
+                      <div
+                        key={platform}
+                        className="w-[86vw] sm:w-[70vw] lg:w-full shrink-0 snap-center bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-xs space-y-4 sm:space-y-5 flex flex-col lg:h-full"
+                      >
                         {/* Editor Header */}
-                        <div className="flex items-center justify-between pb-4 border-b border-[var(--border-color)] shrink-0">
-                          <div className="flex items-center gap-3">
-                            <PlatformIcon platform={platform} className={`h-7 w-7 ${platformDefinition.accentClass}`} />
-                            <span className="text-lg font-extrabold uppercase tracking-wider text-[var(--text-primary)]">{platformDefinition.label} Draft</span>
+                        <div className="flex items-center justify-between pb-3 border-b border-[var(--border-color)] shrink-0">
+                          <div className="flex items-center gap-2.5">
+                            <PlatformIcon platform={platform} className={`h-6 w-6 ${platformDefinition.accentClass}`} />
+                            <span className="text-sm sm:text-base font-bold text-[var(--text-primary)]">{platformDefinition.label}</span>
                           </div>
                           {platformDefinition.characterLimit && (
-                            <span className={`text-xs font-mono font-extrabold px-3 py-1 rounded-xl ${charCount > platformDefinition.characterLimit ? 'bg-rose-500/10 text-rose-500 border border-rose-500/20' : 'bg-[var(--bg-input)] text-[var(--text-secondary)] border border-[var(--border-color)]'}`}>
+                            <span className={`text-xs font-mono font-bold px-2.5 py-1 rounded-lg ${charCount > platformDefinition.characterLimit ? 'bg-rose-500/10 text-rose-500 border border-rose-500/20' : 'bg-[var(--bg-input)] text-[var(--text-secondary)] border border-[var(--border-color)]'}`}>
                               {charCount} / {platformDefinition.characterLimit}
                             </span>
                           )}
                         </div>
 
                         {/* Editor Body or Carousel Slide Deck */}
-                        <div className="space-y-6 flex-1 flex flex-col w-full">
-                          <div className="space-y-2.5 flex-1 flex flex-col">
-                            <label className="text-xs text-[#2563EB] font-extrabold uppercase tracking-wider block shrink-0">Caption & Slide Editor</label>
+                        <div className="space-y-4 flex-1 flex flex-col w-full">
+                          <div className="space-y-2 flex-1 flex flex-col">
+                            <label className="text-[11px] text-[#2563EB] font-bold uppercase tracking-wider block shrink-0">Caption & Slide Editor</label>
 
                             {(formatStyle && formatStyle.toUpperCase().startsWith('CAROUSEL')) || (generatedDrafts[platform] && /(?:SLIDE|Slide)\s*\d+/i.test(generatedDrafts[platform])) ? (
                               <div className="flex-1">
@@ -2385,20 +2463,20 @@ export default function ComposerPage() {
                                 value={generatedDrafts[platform] || ''}
                                 onChange={(e) => handleTextChange(platform, e.target.value)}
                                 placeholder={`Type or edit complete content for ${platform} here...`}
-                                className="w-full flex-1 h-full bg-[var(--bg-input)] border border-[var(--border-color)] rounded-2xl p-6 text-base md:text-lg text-[var(--text-primary)] focus:outline-none focus:border-[#2563EB] leading-relaxed font-sans min-h-[300px] overflow-y-auto resize-none shadow-inner placeholder:opacity-50 transition-all font-normal custom-scrollbar"
+                                className="w-full flex-1 bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl p-4 text-base md:text-sm text-[var(--text-primary)] focus:outline-none focus:border-[#2563EB] leading-relaxed font-sans min-h-[220px] sm:min-h-[280px] overflow-y-auto resize-none placeholder:opacity-50 transition-all custom-scrollbar"
                               />
                             )}
                           </div>
 
                           {/* Attached Media */}
                           {mediaFileUrl && (
-                            <div className="space-y-2.5 pt-4 border-t border-[var(--border-color)] shrink-0">
-                              <label className="text-xs text-[#2563EB] font-extrabold uppercase tracking-wider block">Attached Media Preview</label>
-                              <div className="rounded-2xl overflow-hidden border border-[var(--border-color)] bg-[var(--bg-input)] max-h-[320px] flex items-center justify-center p-3 shadow-sm">
+                            <div className="space-y-2 pt-3 border-t border-[var(--border-color)] shrink-0">
+                              <label className="text-[11px] text-[#2563EB] font-bold uppercase tracking-wider block">Attached Media</label>
+                              <div className="rounded-xl overflow-hidden border border-[var(--border-color)] bg-[var(--bg-input)] max-h-[240px] flex items-center justify-center p-2">
                                 {mediaType === 'VIDEO' ? (
-                                  <video src={mediaFileUrl} controls className="w-full max-h-[290px] object-contain rounded-xl" />
+                                  <video src={mediaFileUrl} controls className="w-full max-h-[220px] object-contain rounded-lg" />
                                 ) : (
-                                  <img src={mediaFileUrl} alt="Attached Media" className="w-full max-h-[290px] object-contain rounded-xl" />
+                                  <img src={mediaFileUrl} alt="Attached Media" className="w-full max-h-[220px] object-contain rounded-lg" />
                                 )}
                               </div>
                             </div>
@@ -2415,44 +2493,190 @@ export default function ComposerPage() {
         document.body
       )}
 
-      {portalMounted && showAddModal && createPortal(
-        <div className="fixed inset-0 z-[9999] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 animate-fadeIn">
-          <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl w-full max-w-sm p-6 space-y-5 shadow-2xl relative">
-            <div className="flex items-center justify-between border-b border-[var(--border-color)] pb-3">
-              <span className="text-sm font-bold text-[#2563EB] flex items-center gap-2">
-                {editingId ? 'Edit Smart Tag' : 'Add Smart Tag'}
-              </span>
-              <button onClick={() => { setShowAddModal(false); setEditingId(null); }} className="text-slate-400 hover:text-slate-200">✕</button>
+      {/* Unified Smart Tags Bottom Sheet (Mobile) / Modal (Desktop) */}
+      {portalMounted && showSmartTagsSheet && createPortal(
+        <div
+          className="fixed inset-0 z-[9999] bg-black/55 backdrop-blur-xs flex items-end sm:items-center justify-center sm:p-4 animate-fadeIn"
+          onClick={() => {
+            setShowSmartTagsSheet(false);
+            setEditingId(null);
+            setSmartTagsSheetMode('LIST');
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-[var(--bg-card)] border-t sm:border border-[var(--border-color)] rounded-t-3xl sm:rounded-2xl w-full sm:max-w-md p-5 pb-safe space-y-4 shadow-2xl relative max-h-[82dvh] flex flex-col"
+          >
+            <div className="w-10 h-1 rounded-full bg-[var(--border-color)] mx-auto sm:hidden shrink-0" />
+
+            <div className="flex items-center justify-between border-b border-[var(--border-color)] pb-3 shrink-0">
+              <div className="flex items-center gap-2">
+                {smartTagsSheetMode === 'FORM' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSmartTagsSheetMode('LIST');
+                      setEditingId(null);
+                    }}
+                    className="text-xs font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] px-2 py-1 rounded-lg hover:bg-[var(--bg-input)] cursor-pointer"
+                  >
+                    ← Back
+                  </button>
+                )}
+                <span className="text-sm font-bold text-[var(--text-primary)] flex items-center gap-2">
+                  <TagIcon className="w-4 h-4 text-[#2563EB]" />
+                  <span>
+                    {smartTagsSheetMode === 'LIST'
+                      ? 'Smart Tags'
+                      : editingId
+                      ? 'Edit Smart Tag'
+                      : 'New Smart Tag'}
+                  </span>
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2">
+                {smartTagsSheetMode === 'LIST' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingId(null);
+                      setTagNameInput('');
+                      setTagValueInput('');
+                      setSmartTagsSheetMode('FORM');
+                    }}
+                    className="min-h-[36px] px-3 py-1 rounded-xl bg-[#2563EB] hover:bg-blue-600 text-white text-xs font-bold flex items-center gap-1 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add Tag</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowSmartTagsSheet(false);
+                    setEditingId(null);
+                    setSmartTagsSheetMode('LIST');
+                  }}
+                  aria-label="Close Smart Tags"
+                  className="h-9 w-9 rounded-xl hover:bg-[var(--bg-input)] text-[var(--text-secondary)] flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             </div>
-            <form onSubmit={(e) => {
-              e.preventDefault();
-              if (!tagNameInput.trim()) return;
-              const cleanKey = tagNameInput.trim().toLowerCase().replace(/[^a-z0-9_]/g, '_');
-              handleSavePlaceholder(cleanKey, tagValueInput.trim());
-              setTagNameInput(''); setTagValueInput(''); setShowAddModal(false);
-            }} className="space-y-4">
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold text-[var(--text-secondary)] uppercase">Tag Name</label>
-                <input type="text" value={tagNameInput} onChange={(e) => setTagNameInput(e.target.value)} placeholder="e.g. link" className="w-full text-xs bg-[var(--bg-input)] border border-[var(--border-color)] text-[var(--text-primary)] rounded-xl px-3.5 py-2.5 outline-none focus:border-[#2563EB]" autoFocus />
+
+            {smartTagsSheetMode === 'LIST' ? (
+              <div className="overflow-y-auto space-y-1.5 pr-0.5 custom-scrollbar">
+                <p className="text-[11px] text-[var(--text-secondary)] px-1 pb-1">
+                  Tap a tag to insert <code className="text-[#2563EB] font-bold">{`{{tag}}`}</code> into your prompt.
+                </p>
+                {savedPlaceholders.map((item) => (
+                  <div
+                    key={item.id}
+                    onClick={() => {
+                      insertPlaceholderAtCursor(`{{${item.name}}}`);
+                      setShowSmartTagsSheet(false);
+                    }}
+                    className="min-h-[52px] flex items-center justify-between p-2.5 bg-[var(--bg-input)]/50 hover:bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl transition-all cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-9 h-9 rounded-xl bg-[#2563EB]/10 text-[#2563EB] flex items-center justify-center shrink-0">
+                        {getPlaceholderIcon(item.name)}
+                      </div>
+                      <div className="min-w-0">
+                        <span className="text-xs font-bold text-[var(--text-primary)] block truncate">
+                          {`{{${item.name.toUpperCase()}}}`}
+                        </span>
+                        <span className="text-[11px] text-[var(--text-secondary)] truncate block">
+                          {item.value || 'Tap to insert into prompt'}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingId(item.id);
+                          setTagNameInput(item.name);
+                          setTagValueInput(item.value);
+                          setSmartTagsSheetMode('FORM');
+                        }}
+                        aria-label={`Edit ${item.name}`}
+                        className="h-9 w-9 text-[var(--text-secondary)] hover:text-[#2563EB] hover:bg-[#2563EB]/10 rounded-lg flex items-center justify-center transition-colors cursor-pointer"
+                      >
+                        <Edit2 className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeletePlaceholder(item)}
+                        aria-label={`Delete ${item.name}`}
+                        className="h-9 w-9 text-[var(--text-secondary)] hover:text-rose-500 hover:bg-rose-500/10 rounded-lg flex items-center justify-center transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
               </div>
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold text-[var(--text-secondary)] uppercase">Value (Optional)</label>
-                <input type="text" value={tagValueInput} onChange={(e) => setTagValueInput(e.target.value)} placeholder="e.g. https://google.com" className="w-full text-xs bg-[var(--bg-input)] border border-[var(--border-color)] text-[var(--text-primary)] rounded-xl px-3.5 py-2.5 outline-none focus:border-[#2563EB]" />
-              </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setShowAddModal(false)} className="px-4 py-2 bg-[var(--bg-input)] text-[var(--text-secondary)] rounded-xl text-xs font-bold">Cancel</button>
-                <button type="submit" disabled={!tagNameInput.trim()} className="px-5 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold shadow-md">Save</button>
-              </div>
-            </form>
+            ) : (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!tagNameInput.trim()) return;
+                  const cleanKey = tagNameInput.trim().toLowerCase().replace(/[^a-z0-9_]/g, '_');
+                  handleSavePlaceholder(cleanKey, tagValueInput.trim());
+                  setTagNameInput('');
+                  setTagValueInput('');
+                  setSmartTagsSheetMode('LIST');
+                }}
+                className="space-y-4"
+              >
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-[var(--text-secondary)] uppercase">Tag Name</label>
+                  <input
+                    type="text"
+                    value={tagNameInput}
+                    onChange={(e) => setTagNameInput(e.target.value)}
+                    placeholder="e.g. link"
+                    className="w-full min-h-[44px] text-base md:text-sm bg-[var(--bg-input)] border border-[var(--border-color)] text-[var(--text-primary)] rounded-xl px-3.5 py-2.5 outline-none focus:border-[#2563EB]"
+                    autoFocus
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-[var(--text-secondary)] uppercase">Default Value (Optional)</label>
+                  <input
+                    type="text"
+                    value={tagValueInput}
+                    onChange={(e) => setTagValueInput(e.target.value)}
+                    placeholder="e.g. https://omnisyncapp.com"
+                    className="w-full min-h-[44px] text-base md:text-sm bg-[var(--bg-input)] border border-[var(--border-color)] text-[var(--text-primary)] rounded-xl px-3.5 py-2.5 outline-none focus:border-[#2563EB]"
+                  />
+                </div>
+                <div className="flex justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSmartTagsSheetMode('LIST');
+                      setEditingId(null);
+                    }}
+                    className="min-h-[44px] px-4 py-2 bg-[var(--bg-input)] text-[var(--text-secondary)] rounded-xl text-xs font-bold cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={!tagNameInput.trim()}
+                    className="min-h-[44px] px-5 py-2 bg-[#2563EB] hover:bg-blue-600 disabled:opacity-50 text-white rounded-xl text-xs font-bold shadow-xs cursor-pointer"
+                  >
+                    Save Tag
+                  </button>
+                </div>
+              </form>
+            )}
           </div>
         </div>,
         document.body
-      )}
-
-      {composerMode === 'RECURRING' && (
-        <div className="animate-fadeIn">
-          <SchedulingDispatcher />
-        </div>
       )}
 
       {/* Universal AI Persona & Niche Setup Wizard */}

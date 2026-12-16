@@ -60,8 +60,9 @@ function XIcon(props: React.SVGProps<SVGSVGElement>) {
   );
 }
 
-import accountEvents from '@/utils/accountEvents';
+import accountEvents, { ACCOUNT_EVENT_TYPES } from '@/utils/accountEvents';
 import socketClient from '@/utils/socket';
+import { STORAGE_KEYS } from '@/config/constants';
 import { SOCIAL_PLATFORMS, DEFAULT_ALLOWED_PLATFORMS, PlatformKey } from '@/constants/platforms';
 
 export default function SocialAccountsPage() {
@@ -112,8 +113,16 @@ export default function SocialAccountsPage() {
           setPlatformStatus((prev) => ({ ...prev, ...platformStatusRes }));
         }
 
-        if (meRes && Array.isArray(meRes.allowedPlatforms)) {
-          setAllowedPlatforms(meRes.allowedPlatforms.map((p: string) => p.toUpperCase()));
+        if (meRes) {
+          if (meRes.id && typeof window !== 'undefined') {
+            localStorage.setItem(STORAGE_KEYS.USER_ID, meRes.id);
+            socketClient.joinUserRoom(meRes.id);
+          }
+          if (Array.isArray(meRes.allowedPlatforms)) {
+            setAllowedPlatforms(meRes.allowedPlatforms.map((p: string) => p.toUpperCase()));
+          } else {
+            setAllowedPlatforms([...DEFAULT_ALLOWED_PLATFORMS]);
+          }
         } else {
           setAllowedPlatforms([...DEFAULT_ALLOWED_PLATFORMS]);
         }
@@ -136,7 +145,7 @@ export default function SocialAccountsPage() {
 
         if (connected) {
           toast.success(`Successfully connected your real ${connected} profile!`);
-          accountEvents.notifyAccountChange('CONNECTED', connected.toUpperCase());
+          accountEvents.notifyAccountChange(ACCOUNT_EVENT_TYPES.CONNECTED, connected.toUpperCase());
           window.history.replaceState({}, document.title, window.location.pathname);
         } else if (error) {
           toast.error(`OAuth Connection Error: ${decodeURIComponent(error)}`);
@@ -146,7 +155,24 @@ export default function SocialAccountsPage() {
     };
 
     initPageData();
-  }, []);
+
+    // Real-time socket, cross-tab, focus, and interval polling so expired tokens immediately update UI
+    window.addEventListener('focus', fetchAccounts);
+    const unsubscribeSocket = socketClient.onAccountStatusChange(() => {
+      fetchAccounts();
+    });
+    const unsubscribeEvents = accountEvents.subscribe(() => {
+      fetchAccounts();
+    });
+    const pollInterval = setInterval(fetchAccounts, CONFIG.POLLING_INTERVAL_MS);
+
+    return () => {
+      window.removeEventListener('focus', fetchAccounts);
+      unsubscribeSocket();
+      unsubscribeEvents();
+      clearInterval(pollInterval);
+    };
+  }, [fetchAccounts]);
 
   const handleConnect = async (platform: 'INSTAGRAM' | 'LINKEDIN' | 'X' | 'FACEBOOK', accountType: 'PERSONAL' | 'ORGANIZATION' = 'PERSONAL') => {
     const actionKey = `${platform}_${accountType}`;
@@ -170,7 +196,7 @@ export default function SocialAccountsPage() {
           accountType
         );
         toast.success(`Linked mock ${platform} ${accountType === 'ORGANIZATION' ? 'Company Page' : 'account'} (Sandbox Mode).`);
-        accountEvents.notifyAccountChange('CONNECTED', platform);
+        accountEvents.notifyAccountChange(ACCOUNT_EVENT_TYPES.CONNECTED, platform);
         fetchAccounts();
       } catch (mockErr) {
         console.error('Mock connect failed:', mockErr);
@@ -203,7 +229,7 @@ export default function SocialAccountsPage() {
     try {
       await ApiService.disconnectAccount(accountId);
       toast.success(`Disconnected ${platform} account successfully.`);
-      accountEvents.notifyAccountChange('DISCONNECTED', platform.toUpperCase());
+      accountEvents.notifyAccountChange(ACCOUNT_EVENT_TYPES.DISCONNECTED, platform.toUpperCase());
       fetchAccounts();
     } catch (err) {
       console.error('Disconnect Error:', err);

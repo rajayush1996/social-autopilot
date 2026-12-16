@@ -2,12 +2,19 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { RefreshCw, Sparkles, Plus, Calendar, Layers, ShieldCheck, Compass } from 'lucide-react';
+import { RefreshCw, Plus, Compass, MessageSquare } from 'lucide-react';
 import ApiService from '@/services/apiService';
 import { Post, SocialAccount, User } from '@/lib/api';
 import DashboardWidgets from '@/components/DashboardWidgets';
 import DashboardCopilot from '@/components/DashboardCopilot';
 import OnboardingModal from '@/components/OnboardingModal';
+
+function getTimeGreeting(): string {
+  const hour = new Date().getHours();
+  if (hour < 12) return 'Good morning';
+  if (hour < 17) return 'Good afternoon';
+  return 'Good evening';
+}
 
 export default function DashboardPage() {
   const [user, setUser] = useState<User | null>(null);
@@ -16,6 +23,7 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
+  const [copilotOpen, setCopilotOpen] = useState(false);
 
   useEffect(() => {
     fetchDashboardData();
@@ -33,8 +41,12 @@ export default function DashboardPage() {
       setAccounts(linkedAccounts);
       setPosts(postsList);
 
-      // Auto-trigger Onboarding modal for new users without brand context
-      if (profile && !profile.brandContext && !localStorage.getItem('onboarding_completed') && !localStorage.getItem('onboarding_dismissed')) {
+      if (
+        profile &&
+        !profile.brandContext &&
+        !localStorage.getItem('onboarding_completed') &&
+        !localStorage.getItem('onboarding_dismissed')
+      ) {
         setShowOnboarding(true);
       }
     } catch (err) {
@@ -44,14 +56,11 @@ export default function DashboardPage() {
     }
   };
 
-  const handleSyncScheduler = async () => {
+  const handleRefreshWorkspace = async () => {
     setSyncing(true);
     try {
-      await ApiService.triggerSchedulerSync();
-      const postsList = await ApiService.getPosts();
-      setPosts(postsList);
-    } catch (err) {
-      console.error('Failed to sync scheduler:', err);
+      await ApiService.triggerSchedulerSync().catch(() => {});
+      await fetchDashboardData();
     } finally {
       setSyncing(false);
     }
@@ -59,104 +68,107 @@ export default function DashboardPage() {
 
   if (loading) {
     return (
-      <div className="space-y-6 sm:space-y-8 pb-12 animate-fadeIn w-full max-w-full 2xl:max-w-[1600px] mx-auto">
-        {/* Header Skeleton */}
-        <div className="flex justify-between items-center pb-6 border-b border-[var(--border-color)]">
+      <div className="space-y-6 pb-8 animate-fadeIn w-full max-w-full">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[var(--border-color)]">
           <div className="space-y-2">
-            <div className="h-4 w-32 skeleton-shimmer" />
-            <div className="h-8 w-64 skeleton-shimmer" />
+            <div className="h-7 w-48 rounded-lg skeleton-shimmer" />
+            <div className="h-4 w-64 rounded-lg skeleton-shimmer" />
           </div>
-          <div className="h-10 w-36 skeleton-shimmer" />
+          <div className="h-10 w-36 rounded-xl skeleton-shimmer" />
         </div>
 
-        {/* 4 KPI Cards Skeleton */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
-          {[1, 2, 3, 4].map(i => (
-            <div key={i} className="h-28 bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-5 skeleton-shimmer" />
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className="h-24 bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-4 skeleton-shimmer" />
           ))}
         </div>
 
-        {/* Analytics & Feed Skeleton */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8">
-          <div className="lg:col-span-8 space-y-6">
-            <div className="h-72 bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-6 skeleton-shimmer" />
-            <div className="h-60 bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-6 skeleton-shimmer" />
-          </div>
-          <div className="lg:col-span-4 space-y-6">
-            <div className="h-60 bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-6 skeleton-shimmer" />
-            <div className="h-48 bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-6 skeleton-shimmer" />
-          </div>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div className="lg:col-span-7 h-72 bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl skeleton-shimmer" />
+          <div className="lg:col-span-5 h-72 bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl skeleton-shimmer" />
         </div>
       </div>
     );
   }
 
+  const firstName = user?.name ? user.name.trim().split(' ')[0] : 'Creator';
+  const scheduledCount = posts.filter((p) => p?.status === 'SCHEDULED').length;
+  const activeAccountsCount = accounts.filter((a) => a?.isActive !== false).length;
+
   return (
-    <div className="space-y-6 sm:space-y-8 pb-12 animate-fadeIn w-full max-w-full 2xl:max-w-[1600px] mx-auto">
-      {/* Top Telemetry Header Bar */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-6 pb-6 border-b border-[var(--border-color)]">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-3xl font-extrabold text-[var(--text-primary)] tracking-tight">
-              Dashboard
-            </h1>
-            <span className="bg-[#2563EB]/10 text-[#2563EB] border border-[#2563EB]/25 text-xs font-extrabold px-2.5 py-0.5 rounded-full uppercase tracking-wider">
-              Live Console
-            </span>
-          </div>
-          <p className="text-[var(--text-secondary)] text-sm mt-1 font-medium">
-            Overview of your multi-channel social pipeline, performance analytics, and automated schedules.
+    <div className="space-y-6 pb-8 animate-fadeIn w-full max-w-full">
+      {/* Greeting & Clean Single Primary CTA Header */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-[var(--border-color)]">
+        <div className="space-y-1">
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-[var(--text-primary)] tracking-tight">
+            {getTimeGreeting()}, {firstName}
+          </h1>
+          <p className="text-xs sm:text-sm text-[var(--text-secondary)] font-medium">
+            {scheduledCount} {scheduledCount === 1 ? 'post' : 'posts'} scheduled · {activeAccountsCount}{' '}
+            {activeAccountsCount === 1 ? 'channel' : 'channels'} connected
           </p>
         </div>
 
-        {/* Actions Bar (Persona & Niche, Sync Queue & Create Post) */}
-        <div className="flex items-center gap-2.5 flex-wrap">
+        <div className="flex items-center gap-2 flex-wrap">
           <button
             type="button"
             onClick={() => setShowOnboarding(true)}
-            className="h-10 px-3.5 rounded-xl bg-gradient-to-r from-blue-600/10 to-purple-600/10 hover:from-blue-600/20 hover:to-purple-600/20 text-[#2563EB] dark:text-[#60A5FA] border border-[#2563EB]/25 text-xs font-extrabold transition-all active:scale-95 cursor-pointer shadow-xs flex items-center gap-1.5"
-            title="Configure your Brand Voice, Field, and Niche"
+            className="min-h-[42px] px-3.5 rounded-xl bg-[var(--bg-card)] hover:bg-[var(--bg-input)] border border-[var(--border-color)] text-xs font-bold text-[var(--text-primary)] flex items-center gap-1.5 transition-colors cursor-pointer"
           >
             <Compass className="h-4 w-4 text-[#2563EB]" />
-            <span>Brand Voice & Niche</span>
+            <span>Brand Voice</span>
           </button>
 
           <button
             type="button"
-            onClick={handleSyncScheduler}
+            onClick={() => setCopilotOpen(true)}
+            className="min-h-[42px] px-3.5 rounded-xl bg-[var(--bg-card)] hover:bg-[var(--bg-input)] border border-[var(--border-color)] text-xs font-bold text-[var(--text-primary)] flex items-center gap-1.5 transition-colors cursor-pointer"
+          >
+            <MessageSquare className="h-4 w-4 text-[#2563EB]" />
+            <span>Ask Nova</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleRefreshWorkspace}
             disabled={syncing}
-            className="h-10 px-4 rounded-xl bg-[var(--bg-input)] hover:bg-[#2563EB]/10 text-[var(--text-primary)] border border-[var(--border-color)] hover:border-[#2563EB]/30 text-xs font-extrabold transition-all active:scale-95 disabled:opacity-50 cursor-pointer shadow-xs flex items-center gap-2"
+            aria-label="Refresh workspace"
+            title="Refresh"
+            className="min-h-[42px] w-[42px] rounded-xl bg-[var(--bg-card)] hover:bg-[var(--bg-input)] border border-[var(--border-color)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50"
           >
             <RefreshCw className={`h-4 w-4 ${syncing ? 'animate-spin' : ''}`} />
-            <span>Sync Queue</span>
           </button>
 
           <Link
             href="/composer"
-            className="h-10 px-4 rounded-xl bg-[#2563EB] hover:bg-blue-600 text-white text-xs font-extrabold transition-all shadow-md shadow-blue-500/20 flex items-center gap-2 cursor-pointer"
+            className="min-h-[42px] px-4 rounded-xl bg-[#2563EB] hover:bg-blue-600 text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow-xs transition-colors"
           >
-            <Sparkles className="h-4 w-4" />
-            <span>Create AI Post</span>
+            <Plus className="h-4 w-4" />
+            <span>New Post</span>
           </Link>
         </div>
       </div>
 
-      {/* Essential Top-Tier Dashboard Widgets */}
-      <DashboardWidgets 
-        user={user} 
-        posts={posts} 
-        accounts={accounts} 
-        onRefreshData={fetchDashboardData} 
+      {/* Focused 5-Block Crisp Studio Home */}
+      <DashboardWidgets
+        user={user}
+        posts={posts}
+        accounts={accounts}
+        onRefreshData={fetchDashboardData}
+        onOpenBrandVoice={() => setShowOnboarding(true)}
       />
 
-      {/* Sticky AI Copilot: Exclusively on Dashboard */}
+      {/* Nova AI Drawer / Bottom Sheet */}
       <DashboardCopilot
         user={user}
         posts={posts}
         accounts={accounts}
+        isOpen={copilotOpen}
+        onClose={() => setCopilotOpen(false)}
+        hideFloatingTrigger={true}
       />
 
-      {/* Interactive AI Persona & Niche Onboarding Modal */}
+      {/* Brand Voice Setup Modal */}
       <OnboardingModal
         isOpen={showOnboarding}
         onClose={() => {

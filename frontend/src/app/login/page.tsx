@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { Sparkles, Mail, Lock, Eye, EyeOff, ShieldCheck, ArrowRight, ArrowLeft, BookOpen } from 'lucide-react';
 import ApiService from '@/services/apiService';
 import { useToast } from '@/context/ToastContext';
+import { STORAGE_KEYS } from '@/config/constants';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -34,9 +35,9 @@ export default function LoginPage() {
       const refreshToken = response?.refreshToken || response?.tokens?.refreshToken;
 
       if (authToken) {
-        localStorage.setItem('auth_token', authToken);
+        localStorage.setItem(STORAGE_KEYS.AUTH_TOKEN, authToken);
         if (refreshToken) {
-          localStorage.setItem('refresh_token', refreshToken);
+          localStorage.setItem(STORAGE_KEYS.REFRESH_TOKEN, refreshToken);
         }
         toast.success('Login successful! Redirecting...');
         router.push('/dashboard');
@@ -52,19 +53,19 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="w-full max-w-[440px] space-y-4 animate-fadeIn transition-all">
+    <div className="w-full max-w-[440px] px-4 py-8 sm:py-12 space-y-4 animate-fadeIn transition-all">
       {/* Top Navigation Bar: Back to Home & Docs */}
       <div className="flex items-center justify-between px-1">
         <Link
           href="/"
-          className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--text-secondary)] hover:text-[#2563EB] dark:hover:text-[#60A5FA] transition-colors py-1.5 px-3 rounded-xl hover:bg-[var(--bg-card)] border border-transparent hover:border-[var(--border-color)] group"
+          className="min-h-[44px] inline-flex items-center gap-1.5 text-xs font-bold text-[var(--text-secondary)] hover:text-[#2563EB] dark:hover:text-[#60A5FA] transition-colors py-1.5 px-3 rounded-xl hover:bg-[var(--bg-card)] border border-transparent hover:border-[var(--border-color)] group"
         >
           <ArrowLeft className="h-3.5 w-3.5 group-hover:-translate-x-1 transition-transform" />
           <span>Back to Home</span>
         </Link>
         <Link
           href="/docs"
-          className="inline-flex items-center gap-1 text-xs font-bold text-[var(--text-secondary)] hover:text-[#2563EB] dark:hover:text-[#60A5FA] transition-colors py-1.5 px-3 rounded-xl hover:bg-[var(--bg-card)] border border-transparent hover:border-[var(--border-color)]"
+          className="min-h-[44px] inline-flex items-center gap-1 text-xs font-bold text-[var(--text-secondary)] hover:text-[#2563EB] dark:hover:text-[#60A5FA] transition-colors py-1.5 px-3 rounded-xl hover:bg-[var(--bg-card)] border border-transparent hover:border-[var(--border-color)]"
         >
           <BookOpen className="h-3.5 w-3.5" />
           <span>Docs</span>
@@ -72,11 +73,11 @@ export default function LoginPage() {
       </div>
 
       {/* Main Login Card */}
-      <div className="w-full p-7 sm:p-9 bg-[var(--bg-card)] border border-[var(--border-color)] rounded-3xl backdrop-blur-2xl shadow-2xl space-y-6">
+      <div className="w-full p-6 sm:p-8 bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl shadow-sm space-y-6">
         {/* Brand Header */}
         <div className="flex flex-col items-center gap-3 text-center">
           <Link href="/" className="group" title="Go to Home">
-            <div className="w-14 h-14 rounded-2xl shadow-xl shadow-blue-500/25 group-hover:scale-105 transition-transform overflow-hidden relative border border-blue-500/20">
+            <div className="w-12 h-12 rounded-2xl shadow-sm group-hover:scale-105 transition-transform overflow-hidden relative border border-[var(--border-color)]">
               <img
                 src="/omnisync-icon.png"
                 alt="OmniSync Logo"
@@ -85,14 +86,11 @@ export default function LoginPage() {
             </div>
           </Link>
           <div>
-            <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#2563EB]/10 border border-[#2563EB]/25 text-[#2563EB] dark:text-[#60A5FA] text-[10px] font-extrabold uppercase tracking-wider mb-1.5">
-              Enterprise Autopilot
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-black text-[var(--text-primary)] tracking-tight">
+            <h1 className="text-2xl font-extrabold text-[var(--text-primary)] tracking-tight">
               Welcome Back
             </h1>
             <p className="text-xs text-[var(--text-secondary)] mt-1 font-medium max-w-xs mx-auto">
-              Sign in to your OmniSync dashboard to manage campaigns and autopilot schedules
+              Sign in to create posts, check upcoming schedules, and manage connected channels.
             </p>
           </div>
         </div>
@@ -101,7 +99,7 @@ export default function LoginPage() {
       <form onSubmit={handleSubmit} className="space-y-4">
         {/* Email Field */}
         <div className="space-y-1.5">
-          <label className="text-[11px] font-extrabold text-[var(--text-secondary)] uppercase tracking-wider block">
+          <label className="text-xs font-semibold text-[var(--text-secondary)] block">
             Email Address
           </label>
           <div className="relative">
@@ -114,7 +112,7 @@ export default function LoginPage() {
               disabled={loading}
               autoComplete="email"
               required
-              className="w-full h-11 pl-10 pr-4 bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl text-sm text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]/50 focus:outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20 transition-all font-medium"
+              className="w-full h-11 pl-10 pr-4 bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl text-base md:text-sm text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]/50 focus:outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20 transition-all font-medium"
             />
           </div>
         </div>
@@ -122,12 +120,9 @@ export default function LoginPage() {
         {/* Password Field with Eye Toggle */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
-            <label className="text-[11px] font-extrabold text-[var(--text-secondary)] uppercase tracking-wider block">
+            <label className="text-xs font-semibold text-[var(--text-secondary)] block">
               Password
             </label>
-            <span className="text-[11px] text-[#2563EB] dark:text-[#60A5FA] font-semibold cursor-pointer hover:underline">
-              Forgot password?
-            </span>
           </div>
           <div className="relative">
             <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[var(--text-secondary)] pointer-events-none" />
@@ -139,13 +134,13 @@ export default function LoginPage() {
               disabled={loading}
               autoComplete="current-password"
               required
-              className="w-full h-11 pl-10 pr-11 bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl text-sm text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]/50 focus:outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20 transition-all font-medium"
+              className="w-full h-11 pl-10 pr-11 bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl text-base md:text-sm text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]/50 focus:outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20 transition-all font-medium"
             />
             {/* Eye Icon Visibility Toggle Button */}
             <button
               type="button"
               onClick={() => setShowPassword(!showPassword)}
-              className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors p-1 rounded-md cursor-pointer"
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 h-9 w-9 flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors rounded-lg cursor-pointer"
               title={showPassword ? 'Hide password' : 'Show password'}
               aria-label={showPassword ? 'Hide password' : 'Show password'}
             >

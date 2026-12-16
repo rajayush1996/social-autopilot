@@ -105,7 +105,7 @@ export default function ChannelTargetChips({
                     onTogglePlatform(platformUpper);
                   }
                 }}
-                className={`relative flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all border cursor-pointer select-none ${
+                className={`relative min-h-[44px] flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all border cursor-pointer select-none ${
                   isActive
                     ? 'bg-[#2563EB] text-white border-[#2563EB] shadow-md shadow-blue-500/20'
                     : 'bg-[var(--bg-input)] border-[var(--border-color)] text-[var(--text-primary)] hover:border-[#2563EB]/50 hover:bg-[var(--bg-card)]'
@@ -160,110 +160,126 @@ export default function ChannelTargetChips({
                 </span>
               </button>
 
-              {/* Multi-Account / Company Page Dropdown Popover */}
+              {/* Multi-Account / Company Page Picker (Bottom Sheet on Mobile, Popover on Desktop) */}
               {hasMultiple && isDropdownOpen && (
-                <div className="absolute left-0 top-full mt-2 z-50 w-72 p-3 bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl shadow-2xl backdrop-blur-2xl space-y-2.5 animate-fadeIn">
-                  <div className="flex items-center justify-between border-b border-[var(--border-color)] pb-2 px-1">
-                    <span className="text-xs font-black text-[var(--text-primary)] flex items-center gap-1.5">
-                      <PlatformIcon platform={platform.id} className="w-3.5 h-3.5 text-[#2563EB]" />
-                      <span>{platform.label} Destinations</span>
-                    </span>
-                    <span className="text-[11px] font-bold text-[#2563EB] dark:text-[#60A5FA]">
-                      {selectedCount} of {accountsForPlatform.length} selected
-                    </span>
-                  </div>
+                <>
+                  <div
+                    className="fixed inset-0 bg-black/45 backdrop-blur-xs z-[135] sm:hidden animate-fadeIn"
+                    onClick={() => setOpenDropdownPlatform(null)}
+                  />
+                  <div className="fixed inset-x-0 bottom-0 z-[140] sm:absolute sm:inset-x-auto sm:bottom-auto sm:left-0 sm:top-full sm:mt-2 sm:z-50 w-full sm:w-72 p-4 sm:p-3 pb-safe bg-[var(--bg-card)] border-t sm:border border-[var(--border-color)] rounded-t-3xl sm:rounded-2xl shadow-2xl space-y-3 sm:space-y-2.5 animate-fadeIn">
+                    <div className="w-10 h-1 rounded-full bg-[var(--border-color)] mx-auto sm:hidden" />
+                    <div className="flex items-center justify-between border-b border-[var(--border-color)] pb-2 px-1">
+                      <span className="text-xs font-bold text-[var(--text-primary)] flex items-center gap-1.5">
+                        <PlatformIcon platform={platform.id} className="w-3.5 h-3.5 text-[#2563EB]" />
+                        <span>{platform.label} Accounts</span>
+                      </span>
+                      <span className="text-[11px] font-bold text-[#2563EB] dark:text-[#60A5FA]">
+                        {selectedCount} of {accountsForPlatform.length}
+                      </span>
+                    </div>
 
-                  {/* List of Personal Profiles & Company Pages */}
-                  <div className="space-y-1.5 max-h-52 overflow-y-auto pr-0.5">
-                    {accountsForPlatform.map((acc) => {
-                      const isChecked = selectedAccountIds.includes(acc.id);
-                      const isOrg = acc.accountType === 'ORGANIZATION';
+                    {/* List of Personal Profiles & Company Pages */}
+                    <div className="space-y-1.5 max-h-[45vh] sm:max-h-52 overflow-y-auto pr-0.5">
+                      {accountsForPlatform.map((acc) => {
+                        const isChecked = selectedAccountIds.includes(acc.id);
+                        const isOrg = acc.accountType === 'ORGANIZATION';
 
-                      return (
-                        <label
-                          key={acc.id}
-                          className={`flex items-center justify-between p-2 rounded-xl border text-xs cursor-pointer transition-all ${
-                            isChecked
-                              ? 'bg-[#2563EB]/10 border-[#2563EB]/40 text-[var(--text-primary)] font-bold'
-                              : 'bg-[var(--bg-input)] border-[var(--border-color)] text-[var(--text-secondary)] hover:border-[#2563EB]/30'
-                          }`}
+                        return (
+                          <label
+                            key={acc.id}
+                            className={`min-h-[44px] flex items-center justify-between p-2.5 sm:p-2 rounded-xl border text-xs cursor-pointer transition-all ${
+                              isChecked
+                                ? 'bg-[#2563EB]/10 border-[#2563EB]/40 text-[var(--text-primary)] font-bold'
+                                : 'bg-[var(--bg-input)] border-[var(--border-color)] text-[var(--text-secondary)] hover:border-[#2563EB]/30'
+                            }`}
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0 pr-2">
+                              <div
+                                className={`w-4 h-4 rounded border flex items-center justify-center transition-colors shrink-0 ${
+                                  isChecked
+                                    ? 'bg-[#2563EB] border-[#2563EB] text-white'
+                                    : 'border-[var(--border-color)] bg-[var(--bg-card)]'
+                                }`}
+                              >
+                                {isChecked && <Check className="w-3 h-3 stroke-[3]" />}
+                              </div>
+
+                              <div className="truncate">
+                                <div className="truncate text-xs font-bold text-[var(--text-primary)]">
+                                  {acc.accountName || acc.username}
+                                </div>
+                                <div className="text-[11px] text-[var(--text-secondary)] flex items-center gap-1 font-medium">
+                                  {isOrg ? (
+                                    <>
+                                      <Building2 className="w-3 h-3 text-indigo-500 shrink-0" />
+                                      <span>Page</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <User className="w-3 h-3 text-emerald-500 shrink-0" />
+                                      <span>Personal Profile</span>
+                                    </>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+
+                            <input
+                              type="checkbox"
+                              className="hidden"
+                              checked={isChecked}
+                              onChange={() => onToggleAccount(acc.id, platformUpper)}
+                            />
+                          </label>
+                        );
+                      })}
+                    </div>
+
+                    {/* Quick Select All / Clear / Mobile Done */}
+                    <div className="pt-1 flex items-center justify-between text-xs px-1 text-[var(--text-secondary)] gap-3">
+                      <div className="flex items-center gap-4">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const allIds = accountsForPlatform.map((a) => a.id);
+                            const allSelected = allIds.every((id) => selectedAccountIds.includes(id));
+                            allIds.forEach((id) => {
+                              if (allSelected && selectedAccountIds.includes(id)) {
+                                onToggleAccount(id, platformUpper);
+                              } else if (!allSelected && !selectedAccountIds.includes(id)) {
+                                onToggleAccount(id, platformUpper);
+                              }
+                            });
+                          }}
+                          className="min-h-[36px] font-bold text-[#2563EB] dark:text-[#60A5FA] hover:underline cursor-pointer"
                         >
-                          <div className="flex items-center gap-2.5 min-w-0 pr-2">
-                            <div
-                              className={`w-4 h-4 rounded border flex items-center justify-center transition-colors shrink-0 ${
-                                isChecked
-                                  ? 'bg-[#2563EB] border-[#2563EB] text-white'
-                                  : 'border-[var(--border-color)] bg-[var(--bg-card)]'
-                              }`}
-                            >
-                              {isChecked && <Check className="w-3 h-3 stroke-[3]" />}
-                            </div>
-
-                            <div className="truncate">
-                              <div className="truncate text-xs font-bold text-[var(--text-primary)]">
-                                {acc.accountName || acc.username}
-                              </div>
-                              <div className="text-[10px] text-[var(--text-secondary)] flex items-center gap-1 font-medium">
-                                {isOrg ? (
-                                  <>
-                                    <Building2 className="w-3 h-3 text-indigo-500 shrink-0" />
-                                    <span>Page</span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <User className="w-3 h-3 text-emerald-500 shrink-0" />
-                                    <span>Personal Profile</span>
-                                  </>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-
-                          <input
-                            type="checkbox"
-                            className="hidden"
-                            checked={isChecked}
-                            onChange={() => onToggleAccount(acc.id, platformUpper)}
-                          />
-                        </label>
-                      );
-                    })}
+                          Select All
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            accountsForPlatform.forEach((a) => {
+                              if (selectedAccountIds.includes(a.id)) {
+                                onToggleAccount(a.id, platformUpper);
+                              }
+                            });
+                          }}
+                          className="min-h-[36px] hover:text-[var(--text-primary)] cursor-pointer"
+                        >
+                          Clear
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setOpenDropdownPlatform(null)}
+                        className="sm:hidden min-h-[36px] px-4 rounded-xl bg-[#2563EB] text-white text-xs font-bold cursor-pointer"
+                      >
+                        Done
+                      </button>
+                    </div>
                   </div>
-
-                  {/* Quick Select All/Clear Buttons */}
-                  <div className="pt-1 flex items-center justify-between text-[11px] px-1 text-[var(--text-secondary)]">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const allIds = accountsForPlatform.map((a) => a.id);
-                        const allSelected = allIds.every((id) => selectedAccountIds.includes(id));
-                        allIds.forEach((id) => {
-                          if (allSelected && selectedAccountIds.includes(id)) {
-                            onToggleAccount(id, platformUpper);
-                          } else if (!allSelected && !selectedAccountIds.includes(id)) {
-                            onToggleAccount(id, platformUpper);
-                          }
-                        });
-                      }}
-                      className="font-bold text-[#2563EB] dark:text-[#60A5FA] hover:underline cursor-pointer"
-                    >
-                      Select All
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        accountsForPlatform.forEach((a) => {
-                          if (selectedAccountIds.includes(a.id)) {
-                            onToggleAccount(a.id, platformUpper);
-                          }
-                        });
-                      }}
-                      className="hover:text-[var(--text-primary)] cursor-pointer"
-                    >
-                      Clear
-                    </button>
-                  </div>
-                </div>
+                </>
               )}
             </div>
           );

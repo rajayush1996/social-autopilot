@@ -1,5 +1,7 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
 import { DEFAULT_COMPOSER_PLATFORMS, type PlatformId } from '@/config/platforms';
+import { ALL_PLATFORMS } from '@/constants/platforms';
+import { STORAGE_KEYS, COMPOSER_DEFAULTS } from '@/config/constants';
 
 export type PlatformKey = PlatformId;
 
@@ -17,7 +19,32 @@ export interface ComposerState {
   composerMode: 'SINGLE' | 'RECURRING';
 }
 
-const STORAGE_KEY = 'autopilot_composer_state';
+const STORAGE_KEY = STORAGE_KEYS.COMPOSER_STATE;
+
+const LEGACY_EMOJI_MAP: Record<string, string> = {
+  NONE: 'MINIMAL',
+  LOW: 'MINIMAL',
+  MEDIUM: 'BALANCED',
+  HIGH: 'EXPRESSIVE',
+};
+
+const LEGACY_HASHTAG_MAP: Record<string, string> = {
+  FEW: 'FOCUSED',
+  MODERATE: 'FOCUSED',
+  RICH: 'MAX_REACH',
+  HEAVY: 'MAX_REACH',
+};
+
+const LEGACY_FORMAT_MAP: Record<string, string> = {
+  SINGLE: 'PARAGRAPHS',
+  STANDARD: 'PARAGRAPHS',
+};
+
+const normalizeEnum = (val: string | undefined, map: Record<string, string>, fallback: string): string => {
+  if (!val) return fallback;
+  const upper = val.toUpperCase();
+  return map[upper] || upper;
+};
 
 const loadPersistedState = (): Partial<ComposerState> => {
   if (typeof window === 'undefined') return {};
@@ -34,22 +61,22 @@ const initialPersisted = loadPersistedState();
 
 const sanitizeInitialPlatforms = (persisted?: PlatformKey[]): PlatformKey[] => {
   if (!Array.isArray(persisted) || persisted.length === 0) return DEFAULT_COMPOSER_PLATFORMS;
-  const valid = persisted.filter((p) => p === 'LINKEDIN');
+  const valid = persisted.filter((p) => ALL_PLATFORMS.includes(p));
   return valid.length > 0 ? valid : DEFAULT_COMPOSER_PLATFORMS;
 };
 
 const initialState: ComposerState = {
   selectedPlatforms: sanitizeInitialPlatforms(initialPersisted.selectedPlatforms),
   topic: initialPersisted.topic || '',
-  tone: initialPersisted.tone || 'ENGAGING',
-  inputSource: initialPersisted.inputSource || 'PROMPT',
+  tone: initialPersisted.tone || COMPOSER_DEFAULTS.TONE,
+  inputSource: initialPersisted.inputSource || COMPOSER_DEFAULTS.INPUT_SOURCE,
   articleUrl: initialPersisted.articleUrl || '',
-  emojiDensity: initialPersisted.emojiDensity || 'MEDIUM',
-  hashtagCount: initialPersisted.hashtagCount || 'MODERATE',
-  formatStyle: initialPersisted.formatStyle || 'SINGLE',
-  contentLength: initialPersisted.contentLength || 'BALANCED',
+  emojiDensity: normalizeEnum(initialPersisted.emojiDensity, LEGACY_EMOJI_MAP, COMPOSER_DEFAULTS.EMOJI_DENSITY),
+  hashtagCount: normalizeEnum(initialPersisted.hashtagCount, LEGACY_HASHTAG_MAP, COMPOSER_DEFAULTS.HASHTAG_COUNT),
+  formatStyle: normalizeEnum(initialPersisted.formatStyle, LEGACY_FORMAT_MAP, COMPOSER_DEFAULTS.FORMAT_STYLE),
+  contentLength: initialPersisted.contentLength || COMPOSER_DEFAULTS.CONTENT_LENGTH,
   generatedDrafts: initialPersisted.generatedDrafts || {},
-  composerMode: initialPersisted.composerMode || 'SINGLE',
+  composerMode: initialPersisted.composerMode || COMPOSER_DEFAULTS.MODE,
 };
 
 const saveToLocalStorage = (state: ComposerState) => {

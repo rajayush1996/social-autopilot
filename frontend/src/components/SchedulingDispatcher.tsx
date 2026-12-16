@@ -35,7 +35,7 @@ import { useToast } from '@/context/ToastContext';
 import PlatformIcon from '@/components/PlatformIcon';
 import ChannelTargetChips from '@/components/ChannelTargetChips';
 import { SocialAccount } from '@/lib/api';
-import { getReviewPipelineNarrative, formatTimeDisplay } from '@/utils/date';
+import { getReviewPipelineNarrative } from '@/utils/date';
 
 import {
   SOCIAL_PLATFORMS,
@@ -139,22 +139,18 @@ export function CampaignCreativeStudio({
   };
 
   return (
-    <div className="space-y-3.5 bg-[var(--bg-input)]/70 border border-[var(--border-color)] rounded-3xl p-5 shadow-sm">
+    <div className="space-y-3.5 bg-[var(--bg-input)]/60 border border-[var(--border-color)] rounded-2xl p-4 shadow-xs">
       {/* Media Header Row */}
-      <div className="flex items-center justify-between pb-2 border-b border-[var(--border-color)]">
+      <div className="flex items-center justify-between pb-2.5 border-b border-[var(--border-color)]">
         <div className="flex items-center gap-2">
-          <div className="p-1.5 bg-[#2563EB]/10 text-[#2563EB] rounded-xl border border-[#2563EB]/20">
+          <div className="p-1.5 bg-[#2563EB]/10 text-[#2563EB] rounded-lg">
             <ImageIcon className="w-4 h-4" />
           </div>
           <div>
-            <h4 className="text-xs font-extrabold text-[var(--text-primary)] uppercase tracking-wider">Post Images</h4>
-            <p className="text-[11px] text-[var(--text-secondary)]">Choose how images are added to your posts</p>
+            <h4 className="text-xs font-bold text-[var(--text-primary)] uppercase tracking-wider">Post Images</h4>
+            <p className="text-[11px] text-[var(--text-secondary)]">Choose how images are added to recurring posts</p>
           </div>
         </div>
-        
-        <span className="text-[10px] bg-blue-50 dark:bg-blue-900/30 text-[#2563EB] font-extrabold px-2.5 py-0.5 rounded-full border border-blue-200 dark:border-blue-800">
-          More Reach
-        </span>
       </div>
 
       {/* Top 3-Way Mode Toggle Selector */}
@@ -162,7 +158,7 @@ export function CampaignCreativeStudio({
         <button
           type="button"
           onClick={() => onImageModeChange('AI_FLUX')}
-          className={`py-2.5 px-3 rounded-xl border text-center font-extrabold text-xs transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+          className={`min-h-[44px] py-2 px-2.5 rounded-xl border text-center font-bold text-xs transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
             imageMode === 'AI_FLUX'
               ? 'bg-[#2563EB] text-white border-[#2563EB] shadow-xs'
               : 'bg-[var(--bg-card)] border-[var(--border-color)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[#2563EB]/40'
@@ -175,20 +171,20 @@ export function CampaignCreativeStudio({
         <button
           type="button"
           onClick={() => onImageModeChange('CUSTOM_UPLOAD')}
-          className={`py-2.5 px-3 rounded-xl border text-center font-extrabold text-xs transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+          className={`min-h-[44px] py-2 px-2.5 rounded-xl border text-center font-bold text-xs transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
             imageMode === 'CUSTOM_UPLOAD'
               ? 'bg-[#2563EB] text-white border-[#2563EB] shadow-xs'
               : 'bg-[var(--bg-card)] border-[var(--border-color)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[#2563EB]/40'
           }`}
         >
           <Upload className="w-3.5 h-3.5" />
-          <span>Upload Image</span>
+          <span>Upload</span>
         </button>
 
         <button
           type="button"
           onClick={() => onImageModeChange('NONE')}
-          className={`py-2.5 px-3 rounded-xl border text-center font-extrabold text-xs transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+          className={`min-h-[44px] py-2 px-2.5 rounded-xl border text-center font-bold text-xs transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
             imageMode === 'NONE'
               ? 'bg-[#2563EB] text-white border-[#2563EB] shadow-xs'
               : 'bg-[var(--bg-card)] border-[var(--border-color)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[#2563EB]/40'
@@ -425,6 +421,7 @@ export function SchedulingDispatcher() {
   const [togglingId, setTogglingId] = useState<string | null>(null);
   
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
+  const [wizardStep, setWizardStep] = useState<1 | 2 | 3>(1);
   const [editingSchedule, setEditingSchedule] = useState<AutomationSchedule | null>(null);
 
   const [selectedImageModal, setSelectedImageModal] = useState<{ url: string; title: string } | null>(null);
@@ -446,10 +443,7 @@ export function SchedulingDispatcher() {
   const [formContentLength, setFormContentLength] = useState<string>('BALANCED');
   const [formTopic, setFormTopic] = useState<string>('');
   const [promptAngles, setPromptAngles] = useState<Array<{ id: string; badge: string; title: string; prompt: string }>>([]);
-  const [showAnglePickerModal, setShowAnglePickerModal] = useState<boolean>(false);
-  const [selectedAngleIndex, setSelectedAngleIndex] = useState<number>(0);
   const [isEnhancingTopic, setIsEnhancingTopic] = useState<boolean>(false);
-  const [isTopicExpanded, setIsTopicExpanded] = useState<boolean>(false);
   const [sampleDrafts, setSampleDrafts] = useState<Record<string, string> | null>(null);
   const [generatingSample, setGeneratingSample] = useState<boolean>(false);
 
@@ -622,7 +616,8 @@ export function SchedulingDispatcher() {
     setFormImageMode('AI_FLUX');
     setFormCustomImageUrl('');
     setSampleDrafts(null);
-    setGeneratedAssets([]); // 🌟 Reset images on open
+    setGeneratedAssets([]); // Reset images on open
+    setWizardStep(1);
     setIsModalOpen(true);
   };
 
@@ -645,7 +640,8 @@ export function SchedulingDispatcher() {
     setFormImageMode((sched as any).imageMode || ((sched as any).includeImage ? 'AI_FLUX' : 'NONE'));
     setFormCustomImageUrl((sched as any).customImageUrl || '');
     setSampleDrafts(null);
-    setGeneratedAssets([]); // 🌟 Reset images on open
+    setGeneratedAssets([]); // Reset images on open
+    setWizardStep(1);
     setIsModalOpen(true);
   };
 
@@ -759,30 +755,100 @@ export function SchedulingDispatcher() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between pb-3 border-b border-[var(--border-color)]">
-        <span className="text-xs font-extrabold text-[var(--text-secondary)] uppercase tracking-wider">Active Campaigns ({schedules.length})</span>
-        <button 
-          onClick={handleOpenAddModal} 
-          className="flex items-center gap-1.5 px-5 py-2.5 bg-[#2563EB] hover:bg-blue-600 text-white font-extrabold text-xs rounded-xl shadow-md cursor-pointer"
-        >
-          <Plus className="h-4 w-4" /> New Campaign
-        </button>
+    <div className="space-y-5">
+      {/* System Dispatcher Paused Warning (if toggled off by admin) */}
+      {!dispatcherEnabled && (
+        <div className="flex items-center gap-2.5 p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/25 text-amber-700 dark:text-amber-300 text-xs font-semibold">
+          <Info className="w-4 h-4 shrink-0" />
+          <span>System-wide Auto-Pilot dispatcher is currently paused by workspace admin.</span>
+        </div>
+      )}
+
+      {/* Weekly Visual Slot Strip (Mon-Sun Cadence Overview) */}
+      <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-4 shadow-xs space-y-3">
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <div>
+            <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+              Weekly Cadence
+            </h2>
+            <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+              {schedules.filter((s) => s.isActive).length} active {schedules.filter((s) => s.isActive).length === 1 ? 'rule' : 'rules'} scheduled across the week
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleOpenAddModal}
+            className="min-h-[42px] flex items-center gap-1.5 px-4 py-2 bg-[#2563EB] hover:bg-blue-600 text-white font-bold text-xs rounded-xl shadow-xs cursor-pointer transition-colors"
+          >
+            <Plus className="h-4 w-4" />
+            <span>New Rule</span>
+          </button>
+        </div>
+
+        <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
+          {DAYS_OF_WEEK.map((day) => {
+            const activeForDay = schedules.filter(
+              (s) => s.isActive && Array.isArray(s.daysOfWeek) && s.daysOfWeek.includes(day.key)
+            );
+            const firstTime = activeForDay[0]?.timeOfDay ? formatTimeDisplay(activeForDay[0].timeOfDay) : null;
+
+            return (
+              <div
+                key={day.key}
+                className={`rounded-xl p-2 sm:p-2.5 border text-center transition-colors ${
+                  activeForDay.length > 0
+                    ? 'bg-[#2563EB]/8 border-[#2563EB]/25 text-[var(--text-primary)]'
+                    : 'bg-[var(--bg-input)]/60 border-[var(--border-color)] text-[var(--text-secondary)]'
+                }`}
+              >
+                <span className="text-[11px] font-bold block">{day.label}</span>
+                <div className="mt-1.5 flex items-center justify-center gap-1 min-h-[18px]">
+                  {activeForDay.length > 0 ? (
+                    <>
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
+                      <span className="text-[10px] font-mono font-bold text-[#2563EB] dark:text-[#60A5FA] hidden sm:inline">
+                        {firstTime}
+                      </span>
+                      {activeForDay.length > 1 && (
+                        <span className="text-[9px] font-bold text-[var(--text-secondary)] hidden md:inline">
+                          +{activeForDay.length - 1}
+                        </span>
+                      )}
+                    </>
+                  ) : (
+                    <span className="text-[10px] opacity-40">—</span>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Rules Header */}
+      <div className="flex items-center justify-between px-0.5">
+        <span className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider">
+          Auto-Pilot Rules ({schedules.length})
+        </span>
       </div>
 
       {schedules.length === 0 ? (
-        <div className="bg-[var(--bg-card)] border border-[var(--border-color)] border-dashed rounded-3xl p-12 text-center space-y-4 shadow-sm">
-          <div className="w-14 h-14 bg-blue-50 dark:bg-blue-900/20 text-[#2563EB] rounded-2xl flex items-center justify-center mx-auto">
-            <Layers className="h-6 w-6" />
+        <div className="bg-[var(--bg-card)] border border-[var(--border-color)] border-dashed rounded-2xl p-10 text-center space-y-4 shadow-xs">
+          <div className="w-12 h-12 bg-[#2563EB]/10 text-[#2563EB] rounded-2xl flex items-center justify-center mx-auto">
+            <AlarmClock className="h-6 w-6" />
           </div>
           <div className="space-y-1">
-            <h3 className="text-sm font-extrabold text-[var(--text-primary)]">No Smart Campaigns Running</h3>
+            <h3 className="text-sm font-bold text-[var(--text-primary)]">No Auto-Pilot Rules Yet</h3>
             <p className="text-xs text-[var(--text-secondary)] max-w-sm mx-auto">
-              Automate your social growth. Create a campaign to consistently generate and publish AI content.
+              Create a weekly rule to draft posts automatically, email you a preview link, and publish at your chosen time.
             </p>
           </div>
-          <button onClick={handleOpenAddModal} className="px-6 py-2.5 bg-[var(--bg-input)] hover:bg-[var(--border-color)] border border-[var(--border-color)] text-[var(--text-primary)] font-extrabold text-xs rounded-xl transition-all cursor-pointer">
-            + Create Campaign
+          <button
+            type="button"
+            onClick={handleOpenAddModal}
+            className="min-h-[44px] px-5 py-2.5 bg-[#2563EB] hover:bg-blue-600 text-white font-bold text-xs rounded-xl transition-all cursor-pointer shadow-xs"
+          >
+            + Create First Rule
           </button>
         </div>
       ) : (
@@ -794,104 +860,110 @@ export function SchedulingDispatcher() {
             return (
               <div
                 key={sched.id}
-                className={`group bg-[var(--bg-card)] border rounded-2xl p-4 transition-all duration-300 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-sm hover:shadow-md ${
-                  sched.isActive ? 'border-[var(--border-color)] hover:border-[#2563EB]/40' : 'border-[var(--border-color)] opacity-60 bg-[var(--bg-input)]'
+                className={`bg-[var(--bg-card)] border rounded-2xl p-4 transition-all flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-xs ${
+                  sched.isActive ? 'border-[var(--border-color)] hover:border-[#2563EB]/40' : 'border-[var(--border-color)] opacity-65 bg-[var(--bg-input)]/50'
                 }`}
               >
-                <div className="flex items-center gap-4 min-w-[280px] flex-1">
+                <div className="flex items-start sm:items-center gap-3.5 min-w-0 flex-1">
                   <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
-                    sched.isActive ? 'bg-[#2563EB]/15 text-[#2563EB] border-[#2563EB]/30' : 'bg-[var(--bg-input)] text-[var(--text-secondary)] border-[var(--border-color)]'
+                    sched.isActive ? 'bg-[#2563EB]/10 text-[#2563EB] border-[#2563EB]/25' : 'bg-[var(--bg-input)] text-[var(--text-secondary)] border-[var(--border-color)]'
                   }`}>
-                    <Layers className="h-5 w-5" />
+                    <AlarmClock className="h-5 w-5" />
                   </div>
-                  <div className="space-y-1">
+                  <div className="space-y-1 min-w-0">
                     <div className="flex items-center gap-2">
-                      <h3 className="font-extrabold text-[13px] text-[var(--text-primary)]">{sched.name}</h3>
-                      <span className={`w-2 h-2 rounded-full ${sched.isActive ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+                      <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${sched.isActive ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+                      <h3 className="font-bold text-sm text-[var(--text-primary)] truncate">{sched.name}</h3>
                     </div>
-                    {sched.topicPrompt ? (
-                      <p className="text-[11px] text-[var(--text-secondary)] line-clamp-1 max-w-[250px] font-medium">"{sched.topicPrompt}"</p>
-                    ) : (
-                      <p className="text-[11px] text-[var(--text-secondary)] italic">No specific prompt</p>
-                    )}
+                    <p className="text-xs text-[var(--text-secondary)] line-clamp-1">
+                      {sched.topicPrompt || 'General brand updates'}
+                    </p>
                   </div>
                 </div>
 
-                <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2 bg-[var(--bg-input)] border border-[var(--border-color)] px-3.5 py-2 rounded-xl shrink-0">
-                  <div className="flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)]">
-                    <span>Draft:</span>
-                    <span className="font-mono text-xs font-bold text-[var(--text-primary)]">{formatTimeDisplay(sched.draftTimeOfDay || '09:00')}</span>
+                {/* Schedule Pipeline Pill */}
+                <div className="flex flex-wrap items-center gap-2 bg-[var(--bg-input)]/70 border border-[var(--border-color)] px-3 py-2 rounded-xl shrink-0">
+                  <div className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
+                    <span>Draft</span>
+                    <span className="font-mono font-bold text-[var(--text-primary)]">{formatTimeDisplay(sched.draftTimeOfDay || '09:00')}</span>
                   </div>
-                  <span className="hidden sm:inline text-slate-400">➔</span>
-                  <div className="flex items-center gap-1.5 sm:border-r border-[var(--border-color)] sm:pr-3">
-                    <span className="text-[11px] text-[#2563EB] font-bold">Live:</span>
-                    <span className="font-mono text-xs font-black text-[var(--text-primary)]">{formatTimeDisplay(sched.timeOfDay || '20:00')}</span>
+                  <span className="text-[var(--text-secondary)]">→</span>
+                  <div className="flex items-center gap-1.5 sm:border-r border-[var(--border-color)] sm:pr-2.5 text-xs">
+                    <span className="text-[#2563EB] font-bold">Live</span>
+                    <span className="font-mono font-bold text-[var(--text-primary)]">{formatTimeDisplay(sched.timeOfDay || '20:00')}</span>
                   </div>
-                  <span className="text-[11px] font-extrabold text-[var(--text-secondary)]">{formatDaysSummary(sched.daysOfWeek)}</span>
+                  <span className="text-xs font-semibold text-[var(--text-secondary)]">{formatDaysSummary(sched.daysOfWeek)}</span>
                 </div>
 
+                {/* Channels & Media Pills */}
                 <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
                   {sched.targetPlatforms?.map((p) => (
-                    <span key={p} className="text-[9px] font-extrabold uppercase px-2 py-1 rounded-md bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-color)]">
+                    <span key={p} className="text-[10px] font-bold uppercase px-2 py-1 rounded-lg bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-color)]">
                       {p}
                     </span>
                   ))}
 
-                  {/* Media Mode Badge */}
                   {(sched as any).imageMode === 'AI_FLUX' || (sched as any).includeImage ? (
-                    <span className="text-[9px] font-extrabold px-2 py-1 rounded-md bg-[#2563EB]/10 text-[#2563EB] border border-[#2563EB]/25 flex items-center gap-1">
-                      <span>AI Visual</span>
+                    <span className="text-[10px] font-bold px-2 py-1 rounded-lg bg-[#2563EB]/10 text-[#2563EB]">
+                      AI Image
                     </span>
                   ) : (sched as any).imageMode === 'CUSTOM_UPLOAD' ? (
-                    <span className="text-[9px] font-extrabold px-2 py-1 rounded-md bg-emerald-500/10 text-emerald-500 border border-emerald-500/25 flex items-center gap-1">
-                      <span>Brand Media</span>
+                    <span className="text-[10px] font-bold px-2 py-1 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                      Uploaded Media
                     </span>
                   ) : (
-                    <span className="text-[9px] font-medium px-2 py-1 rounded-md bg-[var(--bg-input)] text-[var(--text-secondary)] border border-[var(--border-color)]">
+                    <span className="text-[10px] font-medium px-2 py-1 rounded-lg bg-[var(--bg-input)] text-[var(--text-secondary)]">
                       Text Only
                     </span>
                   )}
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0 border-t lg:border-t-0 border-[var(--border-color)] pt-3 lg:pt-0">
-                  {/* Smart Change Detection: Show Play / Run Changes button ONLY if updated or never run */}
+                {/* Actions (44px touch targets) */}
+                <div className="flex items-center justify-end gap-1.5 shrink-0 border-t lg:border-t-0 border-[var(--border-color)] pt-3 lg:pt-0">
                   {(!sched.lastRunAt || pendingUpdateIds.includes(sched.id)) && (
                     <button
+                      type="button"
                       onClick={() => handleRunNow(sched)}
                       disabled={isRunning || !sched.isActive}
-                      title="Run AutoPilot Now with your latest updated changes"
-                      className="flex items-center gap-1.5 px-3 py-1.5 bg-[#2563EB] hover:bg-blue-600 text-white rounded-xl text-xs font-extrabold shadow-sm transition-all cursor-pointer disabled:opacity-50 animate-fadeIn"
+                      title="Run Auto-Pilot now with your latest changes"
+                      className="min-h-[40px] flex items-center gap-1.5 px-3 py-1.5 bg-[#2563EB] hover:bg-blue-600 text-white rounded-xl text-xs font-bold shadow-xs transition-all cursor-pointer disabled:opacity-50"
                     >
                       {isRunning ? (
                         <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin block" />
                       ) : (
                         <Play className="w-3.5 h-3.5 fill-white" />
                       )}
-                      <span>{isRunning ? 'Dispatching...' : 'Run Changes'}</span>
+                      <span>{isRunning ? 'Running...' : 'Run Now'}</span>
                     </button>
                   )}
 
                   <button
+                    type="button"
                     onClick={() => handleToggleActiveSwitch(sched)}
                     disabled={isToggling}
-                    className={`focus:outline-none transition-transform active:scale-95 cursor-pointer ${sched.isActive ? 'text-[#2563EB]' : 'text-[var(--text-secondary)]'}`}
-                    title={sched.isActive ? 'Pause Campaign' : 'Resume Campaign'}
+                    aria-label={sched.isActive ? 'Pause rule' : 'Resume rule'}
+                    className={`min-h-[44px] min-w-[44px] flex items-center justify-center focus:outline-none transition-transform active:scale-95 cursor-pointer ${sched.isActive ? 'text-[#2563EB]' : 'text-[var(--text-secondary)]'}`}
+                    title={sched.isActive ? 'Pause Rule' : 'Resume Rule'}
                   >
                     {sched.isActive ? <ToggleRight className="h-8 w-8" /> : <ToggleLeft className="h-8 w-8" />}
                   </button>
 
                   <button
+                    type="button"
                     onClick={() => handleOpenEditModal(sched)}
-                    title="Edit Campaign"
-                    className="p-2 text-[var(--text-secondary)] hover:text-[#2563EB] rounded-lg cursor-pointer"
+                    aria-label="Edit rule"
+                    title="Edit Rule"
+                    className="h-11 w-11 flex items-center justify-center text-[var(--text-secondary)] hover:text-[#2563EB] hover:bg-[var(--bg-input)] rounded-xl transition-colors cursor-pointer"
                   >
                     <Edit3 className="h-4 w-4" />
                   </button>
 
                   <button
+                    type="button"
                     onClick={() => handleDeleteSchedule(sched.id, sched.name)}
-                    title="Delete Campaign"
-                    className="p-2 text-[var(--text-secondary)] hover:text-rose-500 rounded-lg cursor-pointer"
+                    aria-label="Delete rule"
+                    title="Delete Rule"
+                    className="h-11 w-11 flex items-center justify-center text-[var(--text-secondary)] hover:text-rose-500 hover:bg-rose-500/10 rounded-xl transition-colors cursor-pointer"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
@@ -902,444 +974,475 @@ export function SchedulingDispatcher() {
         </div>
       )}
 
-      {/* 🌟 WIDER & FULLY FEATURED 2-COLUMN STUDIO MODAL */}
+      {/* 3-STEP MOBILE-FIRST AUTO-PILOT WIZARD SHEET */}
       {isModalOpen && portalMounted && createPortal(
-        <div onClick={(e) => { if (e.target === e.currentTarget) setIsModalOpen(false); }} className="fixed inset-0 z-[99990] bg-black/60 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
-          <div onClick={(e) => e.stopPropagation()} className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-3xl max-w-[96vw] xl:max-w-[1650px] w-full p-6 sm:p-8 shadow-2xl space-y-6 relative max-h-[94vh] flex flex-col">
-            
-            {/* Modal Header */}
-            <div className="flex items-center justify-between border-b border-[var(--border-color)] pb-4 shrink-0">
-              <div className="flex items-center gap-3">
-                <div className="p-2.5 bg-[#2563EB]/10 border border-[#2563EB]/20 rounded-2xl text-[#2563EB]">
-                  <AlarmClock className="h-6 w-6" />
-                </div>
-                <div>
-                  <h3 className="font-extrabold text-lg text-[var(--text-primary)]">
-                    {editingSchedule ? 'Edit Smart Campaign' : 'New Smart Campaign Studio'}
-                  </h3>
-                  <p className="text-xs text-[var(--text-secondary)] mt-0.5">Configure schedule frequencies, target channels, and live AI feed previews</p>
-                </div>
-              </div>
+        <div
+          onClick={(e) => { if (e.target === e.currentTarget) setIsModalOpen(false); }}
+          className="fixed inset-0 z-[99990] bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center sm:p-4 animate-fadeIn"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-[var(--bg-card)] border-t sm:border border-[var(--border-color)] rounded-t-3xl sm:rounded-3xl w-full sm:max-w-2xl lg:max-w-3xl h-[92dvh] sm:h-auto sm:max-h-[90vh] shadow-2xl flex flex-col overflow-hidden"
+          >
+            {/* Mobile Drag Handle */}
+            <div className="w-10 h-1 rounded-full bg-[var(--border-color)] mx-auto mt-3 sm:hidden shrink-0" />
 
-              <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={handleSaveSchedule}
-                  disabled={saving || hasZeroSelectedActivePlatform}
-                  className={`px-6 py-2.5 rounded-xl font-extrabold text-sm transition-all shadow-md active:scale-95 flex items-center gap-2 ${
-                    hasZeroSelectedActivePlatform || saving
-                      ? 'bg-gray-400 dark:bg-gray-700 text-gray-200 dark:text-gray-400 cursor-not-allowed opacity-60'
-                      : 'bg-[#2563EB] hover:bg-blue-600 text-white cursor-pointer'
-                  }`}
-                  title={
-                    hasZeroSelectedActivePlatform
-                      ? 'Please select at least one account/page in the channel dropdown'
-                      : undefined
-                  }
-                >
-                  {saving ? (
-                    <>
-                      <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                      Saving...
-                    </>
-                  ) : (
-                    <>
-                      <CheckCircle2 className="h-4 w-4" />
-                      {editingSchedule ? 'Save Campaign' : 'Create Campaign'}
-                    </>
-                  )}
-                </button>
+            {/* Wizard Header + 3-Step Indicator */}
+            <div className="px-5 sm:px-6 pt-3 sm:pt-5 pb-4 border-b border-[var(--border-color)] shrink-0 space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="p-2 bg-[#2563EB]/10 rounded-xl text-[#2563EB] shrink-0">
+                    <AlarmClock className="h-5 w-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="font-bold text-base sm:text-lg text-[var(--text-primary)] truncate">
+                      {editingSchedule ? 'Edit Auto-Pilot Rule' : 'New Auto-Pilot Rule'}
+                    </h3>
+                    <p className="text-[11px] text-[var(--text-secondary)]">
+                      Step {wizardStep} of 3 · {wizardStep === 1 ? 'Schedule & Channels' : wizardStep === 2 ? 'Topic & Media' : 'Sample Preview & Save'}
+                    </p>
+                  </div>
+                </div>
 
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="p-2.5 bg-[var(--bg-input)] hover:bg-[var(--border-color)] text-[var(--text-secondary)] hover:text-rose-500 rounded-xl transition-all border border-[var(--border-color)] cursor-pointer shadow-sm"
-                  title="Close popup"
+                  aria-label="Close wizard"
+                  className="h-10 w-10 rounded-xl bg-[var(--bg-input)] hover:bg-[var(--border-color)] text-[var(--text-secondary)] flex items-center justify-center cursor-pointer shrink-0"
                 >
                   <X className="h-5 w-5" />
                 </button>
               </div>
+
+              {/* Clickable Step Tabs */}
+              <div className="grid grid-cols-3 gap-1.5 p-1 bg-[var(--bg-input)] rounded-xl border border-[var(--border-color)]">
+                {[
+                  { step: 1 as const, label: '1. Schedule' },
+                  { step: 2 as const, label: '2. Topic & Media' },
+                  { step: 3 as const, label: '3. Preview' },
+                ].map((item) => (
+                  <button
+                    key={item.step}
+                    type="button"
+                    onClick={() => setWizardStep(item.step)}
+                    className={`min-h-[36px] rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      wizardStep === item.step
+                        ? 'bg-[#2563EB] text-white shadow-xs'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            {/* ULTRA-WIDE 2-COLUMN GRID */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start overflow-y-auto pr-2.5 custom-scrollbar shrink">
-              
-              {/* LEFT COLUMN: Controls & Setup (6 Cols) */}
-              <div className="lg:col-span-6 space-y-4">
-                <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider block">Campaign Name</label>
-                  <input
-                    type="text"
-                    required
-                    value={formName}
-                    onChange={(e) => setFormName(e.target.value)}
-                    placeholder="e.g. Daily Growth Autopilot"
-                    className="w-full bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl px-4 py-2.5 text-xs text-[var(--text-primary)] font-semibold"
-                  />
-                </div>
-
-                <div className="bg-[var(--bg-input)]/50 border border-[var(--border-color)] p-4 rounded-2xl space-y-3.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-extrabold text-[#2563EB] uppercase tracking-wider flex items-center gap-1.5">
-                      <Clock className="w-3.5 h-3.5" /> 2-Stage Review & Publishing Pipeline
-                    </span>
-                    <span className="text-[10px] bg-blue-50 dark:bg-blue-900/30 text-[#2563EB] font-bold px-2 py-0.5 rounded-full border border-blue-200 dark:border-blue-800">
-                      Approval Safe
-                    </span>
+            {/* Wizard Body */}
+            <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5 custom-scrollbar">
+              {wizardStep === 1 && (
+                <div className="space-y-5 animate-fadeIn">
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider block">
+                      Rule Name
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={formName}
+                      onChange={(e) => setFormName(e.target.value)}
+                      placeholder="e.g. Daily Founder Insights"
+                      className="w-full min-h-[44px] bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl px-4 py-2.5 text-base md:text-sm text-[var(--text-primary)] font-semibold focus:outline-none focus:border-[#2563EB]"
+                    />
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {/* Stage 1: AI Draft & Review Email Time */}
-                    <div className="space-y-1 bg-[var(--bg-card)] border border-[var(--border-color)] p-3 rounded-xl">
-                      <label className="text-[11px] font-bold text-[var(--text-primary)] block">
-                        1. AI Draft & Review Email
-                      </label>
-                      <p className="text-[10px] text-[var(--text-secondary)]">Time when AI generates content & sends approval link</p>
-                      <input
-                        type="time"
-                        required
-                        value={formDraftTime}
-                        onChange={(e) => setFormDraftTime(e.target.value)}
-                        className="w-full bg-[var(--bg-input)] border border-[var(--border-color)] rounded-lg px-3 py-1.5 text-xs text-[var(--text-primary)] font-mono font-bold mt-1"
-                      />
-                    </div>
-
-                    {/* Stage 2: Live Publishing Dispatch Time */}
-                    <div className="space-y-1 bg-[var(--bg-card)] border border-[var(--border-color)] p-3 rounded-xl">
-                      <label className="text-[11px] font-bold text-[var(--text-primary)] block">
-                        2. Live Social Dispatch
-                      </label>
-                      <p className="text-[10px] text-[var(--text-secondary)]">Time when approved post goes live to channels</p>
-                      <input
-                        type="time"
-                        required
-                        value={formTime}
-                        onChange={(e) => setFormTime(e.target.value)}
-                        className="w-full bg-[var(--bg-input)] border border-[var(--border-color)] rounded-lg px-3 py-1.5 text-xs text-[var(--text-primary)] font-mono font-bold mt-1"
-                      />
-                    </div>
+                  <div className="space-y-2">
+                    <label className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider block">
+                      Target Channels & Accounts
+                    </label>
+                    <ChannelTargetChips
+                      selectablePlatforms={displayPlatforms as any}
+                      connectedPlatforms={connectedPlatforms}
+                      connectedAccounts={connectedAccounts}
+                      selectedPlatforms={formPlatforms as any}
+                      selectedAccountIds={formAccountIds}
+                      onTogglePlatform={(platId) => handleTogglePlatform(platId as any)}
+                      onToggleAccount={(accId, platId) => {
+                        setFormAccountIds((prev) =>
+                          prev.includes(accId) ? prev.filter((id) => id !== accId) : [...prev, accId]
+                        );
+                        if (!formPlatforms.includes(platId as any)) {
+                          setFormPlatforms((prev) => [...prev, platId as any]);
+                        }
+                      }}
+                    />
                   </div>
 
-                  {/* Timezone & Frequency Bar */}
-                  <div className="grid grid-cols-2 gap-3 pt-1 border-t border-[var(--border-color)]/60">
-                    <div className="space-y-1">
-                      <label className="text-[10px] font-bold text-[var(--text-secondary)] uppercase">Timezone</label>
-                      <select
-                        value={formTimezone}
-                        onChange={(e) => setFormTimezone(e.target.value)}
-                        className="w-full bg-[var(--bg-card)] border border-[var(--border-color)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--text-primary)] font-mono"
-                      >
-                        <option value="Asia/Kolkata">IST (UTC+5:30) - India</option>
-                        <option value="UTC">UTC (Universal)</option>
-                        <option value="America/New_York">EST (UTC-5:00) - New York</option>
-                        <option value="America/Los_Angeles">PST (UTC-8:00) - Los Angeles</option>
-                        <option value="Europe/London">GMT (UTC+0:00) - London</option>
-                      </select>
-                    </div>
-                    <div className="space-y-1">
-                      <label className="text-[10px] font-bold text-[var(--text-secondary)] uppercase">Frequency</label>
-                      <select
-                        value={formRepeat}
-                        onChange={(e) => setFormRepeat(e.target.value)}
-                        className="w-full bg-[var(--bg-card)] border border-[var(--border-color)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--text-primary)] font-bold"
-                      >
-                        <option value="DAILY">Daily</option>
-                        <option value="WEEKLY">Weekly</option>
-                      </select>
+                  <div className="space-y-2">
+                    <label className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider block">
+                      Active Days
+                    </label>
+                    <div className="grid grid-cols-7 gap-1.5">
+                      {DAYS_OF_WEEK.map((d) => {
+                        const isSelected = formDays.includes(d.key);
+                        return (
+                          <button
+                            type="button"
+                            key={d.key}
+                            onClick={() => handleToggleDay(d.key)}
+                            className={`min-h-[44px] rounded-xl font-bold text-xs cursor-pointer transition-all border ${
+                              isSelected
+                                ? 'bg-[#2563EB] text-white border-[#2563EB] shadow-xs'
+                                : 'bg-[var(--bg-input)] text-[var(--text-secondary)] border-[var(--border-color)] hover:border-[#2563EB]/40'
+                            }`}
+                          >
+                            {d.label}
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
 
-                  {/* Dynamic Review Window Banner */}
-                  {(() => {
-                    const pipeline = getReviewPipelineNarrative(formDraftTime, formTime);
-                    return (
-                      <div className={`p-3.5 rounded-xl border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs ${
-                        pipeline.isOvernight 
-                          ? 'bg-indigo-50/90 dark:bg-indigo-950/70 border-indigo-200 dark:border-indigo-700/60 text-indigo-950 dark:text-indigo-100'
-                          : 'bg-blue-50/90 dark:bg-blue-950/70 border-blue-200 dark:border-blue-700/60 text-blue-950 dark:text-blue-100'
-                      }`}>
-                        <div className="flex items-start gap-2.5">
-                          {pipeline.isOvernight ? (
-                            <Moon className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" />
-                          ) : (
-                            <Sun className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
-                          )}
-                          <div className="space-y-0.5">
-                            <span className="text-xs leading-relaxed font-medium block">
-                              {pipeline.isOvernight ? (
-                                <>
-                                  Draft created the evening before at <strong className="text-indigo-900 dark:text-white font-extrabold">{pipeline.draftTimeDisplay}</strong> ➔ Review & approve via email or web before auto-dispatch next morning at <strong className="text-indigo-900 dark:text-white font-extrabold">{pipeline.publishTimeDisplay} (Next Day)</strong>.
-                                </>
-                              ) : (
-                                <>
-                                  Draft created daily at <strong className="text-blue-900 dark:text-white font-extrabold">{pipeline.draftTimeDisplay}</strong> ➔ Review & approve via email or web before auto-dispatch at <strong className="text-blue-900 dark:text-white font-extrabold">{pipeline.publishTimeDisplay}</strong>.
-                                </>
-                              )}
+                  <div className="bg-[var(--bg-input)]/60 border border-[var(--border-color)] p-4 rounded-2xl space-y-3.5">
+                    <div className="flex items-center justify-between flex-wrap gap-2">
+                      <span className="text-xs font-bold text-[#2563EB] flex items-center gap-1.5">
+                        <Clock className="w-3.5 h-3.5" />
+                        <span>2-Step Review & Publish Timing</span>
+                      </span>
+                      <span className="text-[11px] font-semibold text-[var(--text-secondary)]">
+                        Approval link sent before publish
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="space-y-1 bg-[var(--bg-card)] border border-[var(--border-color)] p-3 rounded-xl">
+                        <label className="text-xs font-bold text-[var(--text-primary)] block">
+                          1. Draft & Review Email
+                        </label>
+                        <p className="text-[11px] text-[var(--text-secondary)]">AI creates draft & sends review link</p>
+                        <input
+                          type="time"
+                          required
+                          value={formDraftTime}
+                          onChange={(e) => setFormDraftTime(e.target.value)}
+                          className="w-full min-h-[42px] bg-[var(--bg-input)] border border-[var(--border-color)] rounded-lg px-3 py-1.5 text-base md:text-sm text-[var(--text-primary)] font-mono font-bold mt-1"
+                        />
+                      </div>
+
+                      <div className="space-y-1 bg-[var(--bg-card)] border border-[var(--border-color)] p-3 rounded-xl">
+                        <label className="text-xs font-bold text-[var(--text-primary)] block">
+                          2. Auto-Publish Time
+                        </label>
+                        <p className="text-[11px] text-[var(--text-secondary)]">Approved post goes live automatically</p>
+                        <input
+                          type="time"
+                          required
+                          value={formTime}
+                          onChange={(e) => setFormTime(e.target.value)}
+                          className="w-full min-h-[42px] bg-[var(--bg-input)] border border-[var(--border-color)] rounded-lg px-3 py-1.5 text-base md:text-sm text-[var(--text-primary)] font-mono font-bold mt-1"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-bold text-[var(--text-secondary)] uppercase">Timezone</label>
+                        <select
+                          value={formTimezone}
+                          onChange={(e) => setFormTimezone(e.target.value)}
+                          className="w-full min-h-[42px] bg-[var(--bg-card)] border border-[var(--border-color)] rounded-xl px-3 py-2 text-base md:text-sm text-[var(--text-primary)] font-medium"
+                        >
+                          <option value="Asia/Kolkata">IST (UTC+5:30) - India</option>
+                          <option value="UTC">UTC (Universal)</option>
+                          <option value="America/New_York">EST (UTC-5:00) - New York</option>
+                          <option value="America/Los_Angeles">PST (UTC-8:00) - Los Angeles</option>
+                          <option value="Europe/London">GMT (UTC+0:00) - London</option>
+                        </select>
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-bold text-[var(--text-secondary)] uppercase">Frequency</label>
+                        <select
+                          value={formRepeat}
+                          onChange={(e) => setFormRepeat(e.target.value)}
+                          className="w-full min-h-[42px] bg-[var(--bg-card)] border border-[var(--border-color)] rounded-xl px-3 py-2 text-base md:text-sm text-[var(--text-primary)] font-bold"
+                        >
+                          <option value="DAILY">Daily</option>
+                          <option value="WEEKLY">Weekly</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    {(() => {
+                      const pipeline = getReviewPipelineNarrative(formDraftTime, formTime);
+                      return (
+                        <div className={`p-3 rounded-xl border flex items-start justify-between gap-3 ${
+                          pipeline.isOvernight
+                            ? 'bg-indigo-50/80 dark:bg-indigo-950/60 border-indigo-200 dark:border-indigo-700/60 text-indigo-950 dark:text-indigo-100'
+                            : 'bg-blue-50/80 dark:bg-blue-950/60 border-blue-200 dark:border-blue-700/60 text-blue-950 dark:text-blue-100'
+                        }`}>
+                          <div className="flex items-start gap-2">
+                            {pipeline.isOvernight ? (
+                              <Moon className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" />
+                            ) : (
+                              <Sun className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
+                            )}
+                            <span className="text-xs leading-relaxed font-medium">
+                              {pipeline.isOvernight
+                                ? `Draft at ${pipeline.draftTimeDisplay} → Review overnight → Publish next day at ${pipeline.publishTimeDisplay}.`
+                                : `Draft at ${pipeline.draftTimeDisplay} → Review in email or app → Publish at ${pipeline.publishTimeDisplay}.`}
                             </span>
                           </div>
+                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${pipeline.badgeColorClass}`}>
+                            {pipeline.reviewWindowText}
+                          </span>
                         </div>
-                        <span className={`text-[10px] font-extrabold px-2.5 py-1 rounded-full border shrink-0 ${pipeline.badgeColorClass}`}>
-                          {pipeline.reviewWindowText} Window
-                        </span>
-                      </div>
-                    );
-                  })()}
+                      );
+                    })()}
+                  </div>
                 </div>
+              )}
 
-                <div className="space-y-2">
-                  <label className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider block">Dispatch Days</label>
-                  <div className="grid grid-cols-7 gap-1.5">
-                    {DAYS_OF_WEEK.map((d) => {
-                      const isSelected = formDays.includes(d.key);
-                      return (
+              {wizardStep === 2 && (
+                <div className="space-y-5 animate-fadeIn">
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-xs font-bold text-[#2563EB] uppercase tracking-wider flex items-center gap-1.5">
+                        <Sparkles className="h-3.5 w-3.5" /> Topic & Content Instructions
+                      </label>
+                      <button
+                        type="button"
+                        onClick={handleEnhanceTopic}
+                        disabled={isEnhancingTopic || !formTopic.trim()}
+                        className="min-h-[36px] flex items-center gap-1.5 text-xs font-bold text-[#2563EB] bg-[#2563EB]/10 hover:bg-[#2563EB]/15 px-3 py-1 rounded-xl transition-all disabled:opacity-40 cursor-pointer"
+                      >
+                        <Wand2 className={`w-3.5 h-3.5 ${isEnhancingTopic ? 'animate-spin' : ''}`} />
+                        <span>{isEnhancingTopic ? 'Improving...' : 'Improve with AI'}</span>
+                      </button>
+                    </div>
+
+                    <textarea
+                      rows={5}
+                      value={formTopic}
+                      onChange={(e) => setFormTopic(e.target.value)}
+                      placeholder="Describe the recurring themes, lessons, or product topics you want Auto-Pilot to write about..."
+                      className="w-full bg-[var(--bg-input)] border border-[var(--border-color)] rounded-2xl p-4 text-base md:text-sm text-[var(--text-primary)] focus:outline-none focus:border-[#2563EB] resize-y leading-relaxed"
+                    />
+
+                    {promptAngles && promptAngles.length > 0 && (
+                      <div className="p-3 bg-[var(--bg-input)]/50 border border-[var(--border-color)] rounded-2xl space-y-2 animate-fadeIn">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-bold text-[var(--text-primary)]">Suggested Ideas (tap to apply)</span>
+                          <button
+                            type="button"
+                            onClick={() => setPromptAngles([])}
+                            className="text-xs text-[var(--text-secondary)] hover:text-rose-500 font-semibold cursor-pointer"
+                          >
+                            Dismiss
+                          </button>
+                        </div>
+                        <div className="grid grid-cols-1 gap-2">
+                          {promptAngles.map((angle) => (
+                            <button
+                              key={angle.id}
+                              type="button"
+                              onClick={() => {
+                                setFormTopic(angle.prompt);
+                                toast.success(`Applied ${angle.badge}`);
+                              }}
+                              className="text-left p-3 bg-[var(--bg-card)] border border-[var(--border-color)] hover:border-[#2563EB] rounded-xl transition-all cursor-pointer"
+                            >
+                              <span className="text-[11px] font-bold text-[#2563EB] block mb-1">{angle.badge}</span>
+                              <p className="text-xs text-[var(--text-secondary)] leading-relaxed">{angle.prompt}</p>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Writing Tone Horizontal Pills */}
+                  <div className="space-y-2">
+                    <label className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider block">
+                      Writing Tone
+                    </label>
+                    <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none pb-0.5">
+                      {TONES.map((t) => (
                         <button
+                          key={t.id}
                           type="button"
-                          key={d.key}
-                          onClick={() => handleToggleDay(d.key)}
-                          className={`py-2 rounded-xl font-bold text-xs cursor-pointer transition-all ${
-                            isSelected
-                              ? 'bg-[#2563EB] text-white border-[#2563EB] shadow-md shadow-blue-500/20'
-                              : 'bg-[var(--bg-input)] text-[var(--text-secondary)] border border-[var(--border-color)] hover:border-[#2563EB]/40'
+                          onClick={() => setFormTone(t.id)}
+                          className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 border transition-all cursor-pointer ${
+                            formTone === t.id
+                              ? 'bg-[#2563EB] text-white border-[#2563EB]'
+                              : 'bg-[var(--bg-input)] text-[var(--text-secondary)] border-[var(--border-color)] hover:text-[var(--text-primary)]'
                           }`}
                         >
-                          {d.label}
+                          {t.label}
                         </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <label className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider block">
-                    Target Channels & Destinations
-                  </label>
-                  <ChannelTargetChips
-                    selectablePlatforms={displayPlatforms as any}
-                    connectedPlatforms={connectedPlatforms}
-                    connectedAccounts={connectedAccounts}
-                    selectedPlatforms={formPlatforms as any}
-                    selectedAccountIds={formAccountIds}
-                    onTogglePlatform={(platId) => handleTogglePlatform(platId as any)}
-                    onToggleAccount={(accId, platId) => {
-                      setFormAccountIds((prev) =>
-                        prev.includes(accId) ? prev.filter((id) => id !== accId) : [...prev, accId]
-                      );
-                      if (!formPlatforms.includes(platId as any)) {
-                        setFormPlatforms((prev) => [...prev, platId as any]);
-                      }
-                    }}
-                  />
-                </div>
-
-                {/* Topic Instructions */}
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <label className="text-xs font-bold text-[#2563EB] uppercase tracking-wider block flex items-center gap-1.5">
-                      <Sparkles className="h-3.5 w-3.5" /> Post Topic & Instructions
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => setIsTopicExpanded(true)}
-                      className="flex items-center gap-1 text-[11px] font-semibold text-[var(--text-secondary)] hover:text-[#2563EB] bg-[var(--bg-input)] border border-[var(--border-color)] px-2 py-0.5 rounded-lg cursor-pointer"
-                    >
-                      <Maximize2 className="h-3 w-3" /> Full View
-                    </button>
+                      ))}
+                    </div>
                   </div>
 
-                  <textarea
-                    rows={3}
-                    value={formTopic}
-                    onChange={(e) => setFormTopic(e.target.value)}
-                    placeholder="e.g. Share software growth tips, SaaS architecture insights..."
-                    className="w-full bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl p-3 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[#2563EB] resize-none"
+                  {/* Format & Style Controls */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    <div className="space-y-1">
+                      <label className="text-[11px] text-[var(--text-secondary)] font-bold uppercase block">Format</label>
+                      <select
+                        value={formFormatStyle}
+                        onChange={(e) => setFormFormatStyle(e.target.value)}
+                        className="w-full min-h-[42px] bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl px-2.5 py-2 text-[var(--text-primary)] text-base md:text-xs font-medium"
+                      >
+                        <option value="DYNAMIC_AUTO">Dynamic Mix</option>
+                        <option value="PARAGRAPHS">Paragraphs</option>
+                        <option value="BULLETS">Bullet List</option>
+                        <option value="ONE_LINERS">One-Liners</option>
+                        <option value="CAROUSEL">Carousel</option>
+                        <option value="THREAD">Thread</option>
+                      </select>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[11px] text-[var(--text-secondary)] font-bold uppercase block">Length</label>
+                      <select
+                        value={formContentLength}
+                        onChange={(e) => setFormContentLength(e.target.value)}
+                        className="w-full min-h-[42px] bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl px-2.5 py-2 text-[var(--text-primary)] text-base md:text-xs font-medium"
+                      >
+                        <option value="SHORT">Short</option>
+                        <option value="BALANCED">Balanced</option>
+                        <option value="LONG">Deep Dive</option>
+                      </select>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[11px] text-[var(--text-secondary)] font-bold uppercase block">Emojis</label>
+                      <select
+                        value={formEmojiDensity}
+                        onChange={(e) => setFormEmojiDensity(e.target.value)}
+                        className="w-full min-h-[42px] bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl px-2.5 py-2 text-[var(--text-primary)] text-base md:text-xs font-medium"
+                      >
+                        <option value="NONE">None</option>
+                        <option value="LOW">Low</option>
+                        <option value="MEDIUM">Medium</option>
+                        <option value="HIGH">High</option>
+                      </select>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[11px] text-[var(--text-secondary)] font-bold uppercase block">Hashtags</label>
+                      <select
+                        value={formHashtagCount}
+                        onChange={(e) => setFormHashtagCount(e.target.value)}
+                        className="w-full min-h-[42px] bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl px-2.5 py-2 text-[var(--text-primary)] text-base md:text-xs font-medium"
+                      >
+                        <option value="NONE">None</option>
+                        <option value="FEW">1–3 Tags</option>
+                        <option value="MODERATE">4–6 Tags</option>
+                        <option value="RICH">7+ Tags</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* Post Image Mode Studio */}
+                  <CampaignCreativeStudio
+                    campaignTopic={formTopic}
+                    imageMode={formImageMode}
+                    onImageModeChange={setFormImageMode}
+                    customImageUrl={formCustomImageUrl}
+                    onCustomImageUrlChange={setFormCustomImageUrl}
+                    uploadingMedia={uploadingScheduleMedia}
+                    onUploadCustomMedia={handleUploadScheduleCustomMedia}
+                    onImageClick={(url, title) => setSelectedImageModal({ url, title })}
+                    assets={generatedAssets}
+                    onAssetsUpdate={setGeneratedAssets}
                   />
+                </div>
+              )}
 
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={handleEnhanceTopic}
-                      disabled={isEnhancingTopic || !formTopic.trim()}
-                      className="flex items-center gap-1.5 text-xs font-bold text-[#2563EB] bg-blue-50 dark:bg-blue-900/20 border border-blue-200 px-3 py-1.5 rounded-xl transition-all disabled:opacity-40 cursor-pointer shadow-xs"
-                    >
-                      <Sparkles className={`w-3.5 h-3.5 ${isEnhancingTopic ? 'animate-spin' : ''}`} />
-                      {isEnhancingTopic ? 'Improving...' : 'Improve with AI'}
-                    </button>
+              {wizardStep === 3 && (
+                <div className="space-y-5 animate-fadeIn">
+                  {/* Rule Summary Card */}
+                  <div className="bg-[var(--bg-input)]/60 border border-[var(--border-color)] rounded-2xl p-4 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                    <div>
+                      <span className="text-[11px] text-[var(--text-secondary)] block">Rule</span>
+                      <span className="font-bold text-[var(--text-primary)] truncate block">{formName || 'Daily Auto-Post'}</span>
+                    </div>
+                    <div>
+                      <span className="text-[11px] text-[var(--text-secondary)] block">Draft → Live</span>
+                      <span className="font-mono font-bold text-[var(--text-primary)]">{formDraftTime} → {formTime}</span>
+                    </div>
+                    <div>
+                      <span className="text-[11px] text-[var(--text-secondary)] block">Days</span>
+                      <span className="font-bold text-[var(--text-primary)]">{formatDaysSummary(formDays)}</span>
+                    </div>
+                    <div>
+                      <span className="text-[11px] text-[var(--text-secondary)] block">Channels</span>
+                      <span className="font-bold text-[#2563EB]">{formPlatforms.join(', ')}</span>
+                    </div>
+                  </div>
 
+                  {/* Sample Post Preview Generator */}
+                  <div className="flex items-center justify-between gap-3 flex-wrap">
+                    <div>
+                      <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--text-primary)] flex items-center gap-1.5">
+                        <Sparkles className="h-4 w-4 text-[#2563EB]" />
+                        <span>Sample Post Preview</span>
+                      </h4>
+                      <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+                        Test how your Auto-Pilot prompt reads on each channel before saving.
+                      </p>
+                    </div>
                     <button
                       type="button"
                       onClick={handlePreviewSampleAi}
                       disabled={generatingSample || formPlatforms.length === 0}
-                      className="flex items-center gap-1.5 text-xs font-bold text-white bg-[#2563EB] hover:bg-blue-600 px-3 py-1.5 rounded-xl transition-all disabled:opacity-50 cursor-pointer shadow-xs ml-auto"
+                      className="min-h-[42px] flex items-center gap-1.5 text-xs font-bold text-white bg-[#2563EB] hover:bg-blue-600 px-4 py-2 rounded-xl transition-all disabled:opacity-50 cursor-pointer shadow-xs"
                     >
-                      {generatingSample ? 'Generating...' : 'Preview Sample Post'}
+                      <RefreshCw className={`w-3.5 h-3.5 ${generatingSample ? 'animate-spin' : ''}`} />
+                      <span>{generatingSample ? 'Generating...' : sampleDrafts ? 'Regenerate Sample' : 'Generate Sample'}</span>
                     </button>
                   </div>
 
-                  {/* AI Post Ideas (Clean Non-Blocking Inline Cards with Full Light/Dark Mode) */}
-                  {promptAngles && promptAngles.length > 0 && (
-                    <div className="mt-3 p-3 bg-[var(--bg-input)]/40 border border-[var(--border-color)] rounded-2xl animate-fadeIn space-y-2">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-1.5">
-                          <Sparkles className="w-3.5 h-3.5 text-[#2563EB]" />
-                          <span className="text-xs font-extrabold text-[var(--text-primary)]">
-                            Suggested Post Ideas:
-                          </span>
-                          <span className="text-[10px] text-[var(--text-secondary)] font-medium">
-                            (Click any idea to use it)
-                          </span>
-                        </div>
-                        <button 
-                          type="button" 
-                          onClick={() => setPromptAngles([])}
-                          className="text-[11px] text-[var(--text-secondary)] hover:text-red-500 font-bold px-2 py-0.5 rounded-lg hover:bg-[var(--bg-card)] transition-all cursor-pointer"
-                          title="Dismiss suggestions"
-                        >
-                          ✕ Dismiss
-                        </button>
-                      </div>
-
-                      <div className="grid grid-cols-1 gap-2">
-                        {promptAngles.map((angle) => (
-                          <button
-                            key={angle.id}
-                            type="button"
-                            onClick={() => {
-                              setFormTopic(angle.prompt);
-                              toast.success(`Applied ${angle.badge}!`);
-                            }}
-                            className="text-left p-3 bg-[var(--bg-card)] hover:bg-blue-50/50 dark:hover:bg-blue-950/20 border border-[var(--border-color)] hover:border-[#2563EB] rounded-xl transition-all group cursor-pointer shadow-xs"
-                          >
-                            <div className="flex items-center justify-between mb-1.5">
-                              <span className="text-[11px] font-extrabold text-[#2563EB] bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-800/60 px-2 py-0.5 rounded-md flex items-center gap-1">
-                                {angle.badge}
-                              </span>
-                              <span className="text-[10px] font-bold text-[#2563EB] opacity-0 group-hover:opacity-100 transition-opacity">
-                                Use this idea →
-                              </span>
-                            </div>
-                            <p className="text-xs text-[var(--text-secondary)] group-hover:text-[var(--text-primary)] leading-relaxed font-medium transition-colors">
-                              {angle.prompt}
-                            </p>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* ADVANCED TEXT CONTROLS */}
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 pt-2 border-t border-[var(--border-color)]">
-                  <div className="space-y-1">
-                    <label className="text-[10px] text-[var(--text-secondary)] font-bold uppercase tracking-wider block">AI Tone</label>
-                    <select value={formTone} onChange={(e) => setFormTone(e.target.value)} className="w-full bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl px-2.5 py-1.5 text-[var(--text-primary)] text-[11px] font-medium">
-                      {TONES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
-                    </select>
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-[10px] text-[var(--text-secondary)] font-bold uppercase tracking-wider block">Format Style</label>
-                    <select value={formFormatStyle} onChange={(e) => setFormFormatStyle(e.target.value)} className="w-full bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl px-2.5 py-1.5 text-[var(--text-primary)] text-[11px] font-medium">
-                      <option value="DYNAMIC_AUTO">Dynamic Rotation (Fresh Each Time)</option>
-                      <option value="PARAGRAPHS">Standard Paragraphs (Pure Prose)</option>
-                      <option value="BULLETS">Bullet Points List</option>
-                      <option value="ONE_LINERS">Punchy One-Liners</option>
-                      <option value="CAROUSEL">Carousel Slide Deck</option>
-                      <option value="THREAD">Numbered Thread</option>
-                    </select>
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-[10px] text-[var(--text-secondary)] font-bold uppercase tracking-wider block">Emoji Density</label>
-                    <select value={formEmojiDensity} onChange={(e) => setFormEmojiDensity(e.target.value)} className="w-full bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl px-2.5 py-1.5 text-[var(--text-primary)] text-[11px] font-medium">
-                      <option value="NONE">None</option>
-                      <option value="LOW">Low</option>
-                      <option value="MEDIUM">Medium</option>
-                      <option value="HIGH">High</option>
-                    </select>
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-[10px] text-[var(--text-secondary)] font-bold uppercase tracking-wider block">Hashtag Count</label>
-                    <select value={formHashtagCount} onChange={(e) => setFormHashtagCount(e.target.value)} className="w-full bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl px-2.5 py-1.5 text-[var(--text-primary)] text-[11px] font-medium">
-                      <option value="NONE">None</option>
-                      <option value="FEW">Few (1-3)</option>
-                      <option value="MODERATE">Moderate (4-6)</option>
-                      <option value="RICH">Rich (7+)</option>
-                    </select>
-                  </div>
-
-                  <div className="space-y-1 col-span-2">
-                    <label className="text-[10px] text-[var(--text-secondary)] font-bold uppercase tracking-wider block">Char Length</label>
-                    <select value={formContentLength} onChange={(e) => setFormContentLength(e.target.value)} className="w-full bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl px-2.5 py-1.5 text-[var(--text-primary)] text-[11px] font-medium">
-                      <option value="SHORT">Short & Punchy</option>
-                      <option value="BALANCED">Balanced</option>
-                      <option value="LONG">Long-form Deep Dive</option>
-                    </select>
-                  </div>
-                </div>
-              </div>
-
-              {/* RIGHT COLUMN: Unified Visual Media Studio & Live Feed Previews (6 Cols) */}
-              <div className="lg:col-span-6 space-y-4">
-                {/* Unified Visual Media Studio */}
-                <CampaignCreativeStudio 
-                  campaignTopic={formTopic} 
-                  imageMode={formImageMode}
-                  onImageModeChange={setFormImageMode}
-                  customImageUrl={formCustomImageUrl}
-                  onCustomImageUrlChange={setFormCustomImageUrl}
-                  uploadingMedia={uploadingScheduleMedia}
-                  onUploadCustomMedia={handleUploadScheduleCustomMedia}
-                  onImageClick={(url, title) => setSelectedImageModal({ url, title })}
-                  assets={generatedAssets}
-                  onAssetsUpdate={setGeneratedAssets} 
-                />
-
-                {/* Live Feed Mockup Previews */}
-                <div className="space-y-3">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)] flex items-center gap-2">
-                    <Sparkles className="h-4 w-4 text-[#2563EB]" /> Live Feed Mockup Previews
-                  </h4>
-
                   {!sampleDrafts ? (
-                    <div className="bg-[var(--bg-input)] border border-[var(--border-color)] border-dashed rounded-3xl p-12 text-center space-y-2 shadow-inner">
-                      <Zap className="h-8 w-8 text-[#2563EB] mx-auto animate-bounce" />
-                      <h5 className="text-xs font-bold text-[var(--text-primary)]">No Sample Post Generated Yet</h5>
-                      <p className="text-[11px] text-[var(--text-secondary)] max-w-xs mx-auto">
-                        Click <strong className="text-[#2563EB]">"Sample Post Preview"</strong> on the left to see live adapted drafts!
+                    <div className="bg-[var(--bg-input)]/50 border border-[var(--border-color)] border-dashed rounded-2xl p-8 text-center space-y-2">
+                      <Zap className="h-7 w-7 text-[#2563EB] mx-auto" />
+                      <h5 className="text-xs font-bold text-[var(--text-primary)]">No Sample Generated Yet</h5>
+                      <p className="text-xs text-[var(--text-secondary)] max-w-xs mx-auto">
+                        Tap <strong>Generate Sample</strong> above to preview your automated posts, or save your rule right away.
                       </p>
                     </div>
                   ) : (
-                    <div className="grid grid-cols-1 gap-3 max-h-[350px] overflow-y-auto pr-1 custom-scrollbar">
+                    <div className="flex sm:grid sm:grid-cols-2 gap-3 overflow-x-auto sm:overflow-visible snap-x snap-mandatory pb-1">
                       {formPlatforms.map((plat) => {
                         const text = sampleDrafts[plat] || '';
                         return (
-                          <div key={plat} className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-4 shadow-sm space-y-2 relative group">
+                          <div
+                            key={plat}
+                            className="w-[82vw] sm:w-full shrink-0 snap-center bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-4 shadow-xs space-y-2.5"
+                          >
                             <div className="flex items-center justify-between pb-2 border-b border-[var(--border-color)]">
                               <div className="flex items-center gap-2">
-                                <PlatformIcon platform={plat} className="h-6 w-6" />
-                                <span className="text-[11px] font-bold uppercase text-[var(--text-primary)]">{plat} Preview</span>
+                                <PlatformIcon platform={plat} className="h-5 w-5" />
+                                <span className="text-xs font-bold uppercase text-[var(--text-primary)]">{plat}</span>
                               </div>
-
-                              {/* Zoom button using actually generated image or error if none generated */}
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  if (generatedAssets.length > 0) {
-                                    setSelectedImageModal({
-                                      url: generatedAssets[0].url,
-                                      title: `${plat} Post Preview & Creative`
-                                    });
-                                  } else {
-                                    toast.error('Please generate AI visuals first to see full preview!');
-                                  }
-                                }}
-                                className="flex items-center gap-1 text-[10px] font-bold text-[var(--text-secondary)] hover:text-[#2563EB] bg-[var(--bg-input)] border border-[var(--border-color)] px-2 py-1 rounded-lg transition-all cursor-pointer"
-                                title="Zoom / Preview Fullscreen"
-                              >
-                                <Maximize2 className="w-3 h-3" /> Zoom
-                              </button>
+                              {generatedAssets.length > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedImageModal({ url: generatedAssets[0].url, title: `${plat} Preview Visual` })}
+                                  className="text-[11px] font-bold text-[#2563EB] hover:underline cursor-pointer"
+                                >
+                                  View Visual
+                                </button>
+                              )}
                             </div>
+
+                            {generatedAssets.length > 0 && (
+                              <img
+                                src={generatedAssets[0].url}
+                                alt="Sample Visual"
+                                className="w-full h-36 object-cover rounded-xl border border-[var(--border-color)] cursor-pointer"
+                                onClick={() => setSelectedImageModal({ url: generatedAssets[0].url, title: `${plat} Preview Visual` })}
+                              />
+                            )}
 
                             <textarea
                               value={text}
@@ -1347,8 +1450,8 @@ export function SchedulingDispatcher() {
                                 const val = e.target.value;
                                 setSampleDrafts((prev) => ({ ...(prev || {}), [plat]: val }));
                               }}
-                              rows={4}
-                              className="w-full bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl p-3 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[#2563EB] resize-y"
+                              rows={5}
+                              className="w-full bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl p-3 text-base md:text-xs text-[var(--text-primary)] focus:outline-none focus:border-[#2563EB] resize-y"
                             />
                           </div>
                         );
@@ -1356,36 +1459,62 @@ export function SchedulingDispatcher() {
                     </div>
                   )}
                 </div>
+              )}
+            </div>
+
+            {/* Sticky Wizard Footer */}
+            <div className="px-5 sm:px-6 py-4 pb-safe border-t border-[var(--border-color)] bg-[var(--bg-card)] flex items-center justify-between gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => (wizardStep === 1 ? setIsModalOpen(false) : setWizardStep((wizardStep - 1) as 1 | 2))}
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-[var(--bg-input)] hover:bg-[var(--border-color)] text-[var(--text-primary)] text-xs font-bold cursor-pointer"
+              >
+                {wizardStep === 1 ? 'Cancel' : '← Back'}
+              </button>
+
+              <div className="flex items-center gap-2">
+                {editingSchedule && wizardStep < 3 && (
+                  <button
+                    type="button"
+                    onClick={handleSaveSchedule}
+                    disabled={saving || hasZeroSelectedActivePlatform}
+                    className="min-h-[44px] px-4 py-2 rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] hover:bg-[var(--bg-input)] text-xs font-bold text-[var(--text-primary)] cursor-pointer disabled:opacity-50"
+                  >
+                    {saving ? 'Saving...' : 'Save Now'}
+                  </button>
+                )}
+
+                {wizardStep < 3 ? (
+                  <button
+                    type="button"
+                    onClick={() => setWizardStep((wizardStep + 1) as 2 | 3)}
+                    disabled={wizardStep === 1 && hasZeroSelectedActivePlatform}
+                    className="min-h-[44px] px-5 py-2 rounded-xl bg-[#2563EB] hover:bg-blue-600 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs cursor-pointer disabled:opacity-50"
+                  >
+                    <span>Next: {wizardStep === 1 ? 'Topic & Media' : 'Preview & Save'}</span>
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleSaveSchedule}
+                    disabled={saving || hasZeroSelectedActivePlatform}
+                    className="min-h-[44px] px-5 py-2 rounded-xl bg-[#2563EB] hover:bg-blue-600 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs cursor-pointer disabled:opacity-50"
+                  >
+                    {saving ? (
+                      <>
+                        <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                        <span>Saving...</span>
+                      </>
+                    ) : (
+                      <>
+                        <CheckCircle2 className="h-4 w-4" />
+                        <span>{editingSchedule ? 'Save Changes' : 'Activate Auto-Pilot'}</span>
+                      </>
+                    )}
+                  </button>
+                )}
               </div>
-
-            </div>
-          </div>
-        </div>,
-        document.body
-      )}
-
-      {/* FULL SCREEN EXPANDED TOPIC MODAL */}
-      {isTopicExpanded && portalMounted && createPortal(
-        <div className="fixed inset-0 z-[9999999] bg-black/70 backdrop-blur-md flex items-center justify-center p-4 md:p-8 animate-fadeIn">
-          <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-3xl w-full max-w-4xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
-            <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--border-color)] bg-[var(--bg-card)]">
-              <h3 className="font-bold text-base text-[var(--text-primary)]">Full Screen Topic Instructions</h3>
-              <button type="button" onClick={() => setIsTopicExpanded(false)} className="p-2 rounded-xl bg-[var(--bg-input)] text-[var(--text-secondary)] cursor-pointer">
-                <Minimize2 className="h-5 w-5" />
-              </button>
-            </div>
-            <div className="p-6 flex-1 flex flex-col bg-[var(--bg-body)]">
-              <textarea
-                value={formTopic}
-                onChange={(e) => setFormTopic(e.target.value)}
-                placeholder="Type your detailed topic instructions here..."
-                className="w-full flex-1 bg-[var(--bg-input)] border border-[var(--border-color)] rounded-2xl p-5 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[#2563EB] min-h-[350px]"
-              />
-            </div>
-            <div className="flex items-center justify-end px-6 py-4 border-t border-[var(--border-color)] bg-[var(--bg-card)]">
-              <button type="button" onClick={() => setIsTopicExpanded(false)} className="px-6 py-2.5 bg-[#2563EB] text-white text-xs font-bold rounded-xl cursor-pointer">
-                Done
-              </button>
             </div>
           </div>
         </div>,
@@ -1396,8 +1525,13 @@ export function SchedulingDispatcher() {
       {selectedImageModal && portalMounted && createPortal(
         <div onClick={() => setSelectedImageModal(null)} className="fixed inset-0 z-[99999999] bg-black/90 backdrop-blur-xl flex items-center justify-center p-4 cursor-pointer">
           <div onClick={(e) => e.stopPropagation()} className="relative max-w-5xl w-full flex items-center justify-center">
-            <button onClick={() => setSelectedImageModal(null)} className="absolute -top-12 right-0 p-2 text-white bg-black/50 hover:bg-black/80 rounded-full border border-white/10 cursor-pointer">
-              <X className="w-6 h-6" />
+            <button
+              type="button"
+              onClick={() => setSelectedImageModal(null)}
+              aria-label="Close image preview"
+              className="absolute -top-12 right-0 h-11 w-11 flex items-center justify-center text-white bg-black/60 hover:bg-black/80 rounded-full border border-white/15 cursor-pointer"
+            >
+              <X className="w-5 h-5" />
             </button>
             <img src={selectedImageModal.url} alt={selectedImageModal.title} className="max-w-full max-h-[85vh] object-contain rounded-2xl shadow-2xl border border-white/10" />
           </div>

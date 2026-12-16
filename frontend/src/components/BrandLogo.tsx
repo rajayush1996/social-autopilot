@@ -4,6 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import { Sparkles } from 'lucide-react';
 import CONFIG from '@/config';
+import { APP_BRAND } from '@/config/constants';
 
 interface BrandLogoProps {
   size?: 'sm' | 'md' | 'lg';
@@ -18,7 +19,7 @@ interface BrandLogoProps {
 export function BrandLogo({
   size = 'md',
   showSubtitle = true,
-  subtitleText = 'Social AI',
+  subtitleText = APP_BRAND.STUDIO_SUBTITLE,
   showVersionBadge = false,
   href,
   className = '',

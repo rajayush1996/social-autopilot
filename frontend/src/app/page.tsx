@@ -2,104 +2,164 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { 
-  Sparkles, 
-  Users, 
-  CalendarCheck, 
-  Clock, 
-  Plus, 
-  RefreshCw,
-  TrendingUp,
-  Brain,
-  Zap,
+import {
+  Sparkles,
   ArrowRight,
   ShieldCheck,
   CheckCircle2,
-  ShieldAlert,
-  CreditCard,
-  Layers,
-  Lock,
-  Mail,
-  User as UserIcon,
-  ChevronRight,
-  Play,
-  Sliders,
+  Menu,
+  X,
   Sun,
   Moon,
-  Globe
+  Clock,
+  Layers,
+  MessageSquare,
+  Image as ImageIcon,
+  Zap,
+  Calendar,
+  FileText,
 } from 'lucide-react';
 import ApiService from '@/services/apiService';
-import CONFIG from '@/config';
-import { Post, SocialAccount, User } from '@/lib/api';
+import { APP_BRAND, STORAGE_KEYS } from '@/config/constants';
 import { useTheme } from '@/context/ThemeContext';
-import { formatDateTime } from '@/utils/date';
-import DashboardWidgets from '@/components/DashboardWidgets';
 import UserProfileDropdown from '@/components/UserProfileDropdown';
 import BrandLogo from '@/components/BrandLogo';
 
-interface AutopilotReport {
-  userId: string;
-  status: 'SUCCESS' | 'SKIPPED' | 'FAILED';
-  postId?: string;
-  reason?: string;
-}
+type SampleTopicKey = 'LAUNCH' | 'LESSON' | 'TIP';
+type PreviewChannelKey = 'LINKEDIN' | 'INSTAGRAM' | 'X' | 'FACEBOOK';
 
-// Crisp Brand SVG Icons
-function LinkedInBrandIcon(props: React.SVGProps<SVGSVGElement>) {
-  return (
-    <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" {...props}>
-      <path d="M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14m-.5 15.5v-5.3a3.26 3.26 0 0 0-3.26-3.26c-.85 0-1.84.52-2.28 1.3v-1.11h-2.79v8.37h2.79v-4.93c0-.77.62-1.4 1.39-1.4a1.4 1.4 0 0 1 1.4 1.4v4.93h2.75M6.88 8.56a1.68 1.68 0 0 0 1.68-1.68c0-.93-.75-1.69-1.68-1.69a1.69 1.69 0 0 0-1.69 1.69c0 .93.76 1.68 1.69 1.68m1.39 9.94v-8.37H5.5v8.37h2.77z"/>
-    </svg>
-  );
-}
+const PLAYGROUND_TOPICS: {
+  key: SampleTopicKey;
+  label: string;
+  prompt: string;
+  previews: Record<
+    PreviewChannelKey,
+    { format: string; text: string; note: string; charCount: string }
+  >;
+}[] = [
+  {
+    key: 'LAUNCH',
+    label: 'Product Launch',
+    prompt: 'We just launched v2.0 with draft-first approval emails and automatic LinkedIn link comments.',
+    previews: {
+      LINKEDIN: {
+        format: 'Story + First Comment',
+        charCount: '248 chars',
+        note: 'External link automatically moved to First Comment to protect feed reach.',
+        text: `We rebuilt our publishing workflow around one rule: automation should never publish a post you haven't approved.\n\nToday v2.0 is live:\n• Drafts land in your inbox before going live\n• Links move safely to your first comment\n\nWhat slows down your weekly posting most?`,
+      },
+      INSTAGRAM: {
+        format: '4-Slide Carousel Caption',
+        charCount: '192 chars',
+        note: 'Pair with a 1080×1350 visual card generated automatically.',
+        text: `Stop spending Sunday night formatting the same post 4 times.\n\nSwipe through how we turn 1 rough note into tailored posts in under 60 seconds.\n\nSave this for your next launch week. #CreatorWorkflow #SocialMediaTips`,
+      },
+      X: {
+        format: 'Crisp Single Post',
+        charCount: '168 / 280',
+        note: 'Fits cleanly under the 280-character feed limit.',
+        text: `Just shipped v2.0 of our social workflow:\n\n1 rough idea → native LinkedIn, IG & X drafts in 30s.\n\nAI drafts arrive before publish time so you stay in control.`,
+      },
+      FACEBOOK: {
+        format: 'Page Update',
+        charCount: '175 chars',
+        note: 'Formatted for conversational Page engagement.',
+        text: `Big update for busy founders & creators: v2.0 is now live! Write your update once, preview how it looks on every channel, and schedule your whole week in minutes.`,
+      },
+    },
+  },
+  {
+    key: 'LESSON',
+    label: 'Founder Lesson',
+    prompt: '3 lessons we learned talking to 50 solo founders about staying consistent online.',
+    previews: {
+      LINKEDIN: {
+        format: 'Structured Breakdown',
+        charCount: '264 chars',
+        note: 'High-skimmability line spacing for mobile LinkedIn readers.',
+        text: `After speaking with 50 founders, consistency never fails because of a lack of ideas.\n\nIt fails because formatting, resizing images, and switching tabs takes 45 minutes a day.\n\n1. Capture ideas in 1 line\n2. Batch-review morning drafts\n3. Let slots handle timing\n\nWhich step trips you up?`,
+      },
+      INSTAGRAM: {
+        format: 'Visual Quote Post',
+        charCount: '164 chars',
+        note: 'Includes balanced hashtags & save trigger.',
+        text: `You don't need 10 more content ideas.\n\nYou need a repeatable 10-minute workflow that ships the ones you already have.\n\n#FounderLife #BuildInPublic #ContentConsistency`,
+      },
+      X: {
+        format: 'Punchy Hook',
+        charCount: '154 / 280',
+        note: 'Direct opening line optimized for reposts.',
+        text: `Talked to 50 founders about posting consistently.\n\nNone lacked ideas.\nAll hated reformatting the same post 4 times.\n\nFix the workflow, not your motivation.`,
+      },
+      FACEBOOK: {
+        format: 'Community Discussion',
+        charCount: '182 chars',
+        note: 'Ends with an open discussion prompt.',
+        text: `A surprising takeaway from 50 founder interviews: staying consistent online isn't a creativity problem—it's a time-switching problem. How many hours do you spend scheduling each week?`,
+      },
+    },
+  },
+  {
+    key: 'TIP',
+    label: 'Quick Tip',
+    prompt: 'Why putting links inside the main LinkedIn caption lowers impressions and how to fix it.',
+    previews: {
+      LINKEDIN: {
+        format: 'Tactical Tip + Auto-Comment',
+        charCount: '215 chars',
+        note: 'Auto-Engage queues the link into Comment #1 after 5–10s.',
+        text: `Quick LinkedIn reach fix:\n\nExternal links inside your main caption often keep readers from staying on the feed.\n\nKeep the story native in the post body, then drop your link cleanly in the first comment.\n\n[Link queued automatically for First Comment]`,
+      },
+      INSTAGRAM: {
+        format: 'Tutorial Carousel',
+        charCount: '158 chars',
+        note: 'Short hook designed for mobile dwell time.',
+        text: `Posting links the wrong way quietly cuts your reach in half.\n\nHere's the 2-step checklist we use on every post before hitting schedule.\n\n#GrowthTips #LinkedInStrategy`,
+      },
+      X: {
+        format: 'Short Takeaway',
+        charCount: '139 / 280',
+        note: 'Zero clutter, sharp contrast.',
+        text: `Simple reach rule:\n\nPut the value in the post.\nPut the external link in the reply.\n\nBetter dwell time, cleaner feed, more clicks.`,
+      },
+      FACEBOOK: {
+        format: 'Quick Advice Card',
+        charCount: '149 chars',
+        note: 'Friendly format for Business Page followers.',
+        text: `Sharing a blog post or product link today? Try keeping your main caption focused on the key takeaway and placing the URL right below in the comments.`,
+      },
+    },
+  },
+];
 
-function XBrandIcon(props: React.SVGProps<SVGSVGElement>) {
-  return (
-    <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" {...props}>
-      <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/>
-    </svg>
-  );
-}
+const CORE_CHANNELS = [
+  { key: 'LINKEDIN', name: 'LinkedIn', detail: 'Profiles & Pages' },
+  { key: 'INSTAGRAM', name: 'Instagram', detail: 'Feed & Carousels' },
+  { key: 'X', name: 'X (Twitter)', detail: 'Short Posts & Media' },
+  { key: 'FACEBOOK', name: 'Facebook', detail: 'Business Pages' },
+];
 
-function InstagramBrandIcon(props: React.SVGProps<SVGSVGElement>) {
-  return (
-    <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" {...props}>
-      <rect x="2" y="2" width="20" height="20" rx="5" ry="5" />
-      <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
-      <line x1="17.5" y1="6.5" x2="17.51" y2="6.5" />
-    </svg>
-  );
-}
+const EXPANSION_CHANNELS = ['Threads', 'YouTube', 'Pinterest', 'Reddit', 'Bluesky'];
 
 export default function Home() {
   const { theme, toggleTheme } = useTheme();
   const [isClient, setIsClient] = useState(false);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
-  
-  // Dashboard states
-  const [user, setUser] = useState<User | null>(null);
-  const [accounts, setAccounts] = useState<SocialAccount[]>([]);
-  const [posts, setPosts] = useState<Post[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [syncing, setSyncing] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const [selectedTopicKey, setSelectedTopicKey] = useState<SampleTopicKey>('LAUNCH');
+  const [selectedChannelKey, setSelectedChannelKey] = useState<PreviewChannelKey>('LINKEDIN');
+
   const [platformStatus, setPlatformStatus] = useState<Record<string, 'ENABLED' | 'COMING_SOON' | 'DISABLED'>>({
     INSTAGRAM: 'ENABLED',
     LINKEDIN: 'ENABLED',
-    LINKEDIN_COMMUNITY: 'COMING_SOON',
     FACEBOOK: 'COMING_SOON',
     X: 'COMING_SOON',
-    YOUTUBE: 'COMING_SOON',
-    THREADS: 'COMING_SOON',
-    PINTEREST: 'COMING_SOON',
-    REDDIT: 'COMING_SOON',
-    BLUESKY: 'COMING_SOON',
-    MASTODON: 'COMING_SOON',
   });
 
   useEffect(() => {
     setIsClient(true);
 
-    // Fetch dynamic live platform availability matrix
     ApiService.getPlatformStatusMatrix()
       .then((statusMap) => {
         if (statusMap && Object.keys(statusMap).length > 0) {
@@ -108,471 +168,570 @@ export default function Home() {
       })
       .catch(() => {});
 
-    const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null;
+    const token = typeof window !== 'undefined' ? localStorage.getItem(STORAGE_KEYS.AUTH_TOKEN) : null;
     if (token) {
-      // Safely verify token with getMe() without breaking the landing page
       ApiService.getMe()
-        .then((profile) => {
+        .then(() => {
           setIsLoggedIn(true);
-          setUser(profile);
-          // Load linked accounts and posts in background
-          Promise.all([
-            ApiService.getConnectedAccounts().catch(() => []),
-            ApiService.getPosts().catch(() => []),
-          ]).then(([linkedAccounts, postsList]) => {
-            setAccounts(linkedAccounts);
-            setPosts(postsList);
-          });
         })
         .catch(() => {
-          // Token is dead or expired -> clear stale credentials and treat as guest visitor on Landing Page
-          localStorage.removeItem('auth_token');
-          localStorage.removeItem('refresh_token');
+          localStorage.removeItem(STORAGE_KEYS.AUTH_TOKEN);
+          localStorage.removeItem(STORAGE_KEYS.REFRESH_TOKEN);
+          localStorage.removeItem(STORAGE_KEYS.USER_ID);
           setIsLoggedIn(false);
-        })
-        .finally(() => {
-          setLoading(false);
         });
     } else {
       setIsLoggedIn(false);
-      setLoading(false);
     }
   }, []);
 
-  const handleSyncScheduler = async () => {
-    setSyncing(true);
-    try {
-      await ApiService.triggerSchedulerSync();
-      const postsList = await ApiService.getPosts();
-      setPosts(postsList);
-    } catch (err) {
-      console.error('Failed to sync scheduler:', err);
-    } finally {
-      setSyncing(false);
-    }
-  };
-
-  // Render static empty loader during hydration
   if (!isClient) {
     return <div className="min-h-screen bg-[var(--bg-app)]" />;
   }
 
-  // --- CLEAN PUBLIC & LOGGED-IN LANDING PAGE ---
+  const activeTopic = PLAYGROUND_TOPICS.find((t) => t.key === selectedTopicKey) || PLAYGROUND_TOPICS[0];
+  const activePreview = activeTopic.previews[selectedChannelKey];
+
   return (
-    <div className="min-h-screen bg-[var(--bg-app)] text-[var(--text-primary)] font-sans selection:bg-indigo-500/30 overflow-x-hidden relative">
-        {/* Glow Accent Circles */}
-        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-7xl h-[600px] bg-[radial-gradient(circle_at_top,_var(--tw-gradient-stops))] from-indigo-650/15 via-indigo-950/5 to-transparent -z-10 blur-3xl pointer-events-none" />
-        <div className="absolute top-[400px] -left-[200px] w-[500px] h-[500px] bg-purple-900/5 rounded-full -z-10 blur-3xl pointer-events-none" />
-        <div className="absolute top-[800px] -right-[200px] w-[500px] h-[500px] bg-indigo-900/5 rounded-full -z-10 blur-3xl pointer-events-none" />
+    <div className="min-h-screen bg-[var(--bg-app)] text-[var(--text-primary)] font-sans selection:bg-blue-500/20 overflow-x-hidden">
+      {/* Crisp Sticky Navbar */}
+      <header className="sticky top-0 z-50 border-b border-[var(--border-color)] bg-[var(--bg-card)]/90 backdrop-blur-xl transition-colors">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+          <BrandLogo href="/" size="sm" subtitleText={APP_BRAND.STUDIO_SUBTITLE} />
 
-        {/* Top Navbar */}
-        {/* High-End Glassmorphism Navbar */}
-        <header className="border-b border-[var(--border-color)] bg-[var(--bg-card)]/85 backdrop-blur-2xl sticky top-0 z-50 transition-colors py-1">
-          <div className="max-w-7xl mx-auto px-6 md:px-8 py-3.5 flex items-center justify-between">
-            {/* Logo Badge & Title */}
-            <BrandLogo href="/" size="md" showVersionBadge={true} subtitleText="Autonomous Social AI" />
+          {/* Desktop Navigation */}
+          <nav className="hidden md:flex items-center gap-6 text-sm font-semibold text-[var(--text-secondary)]">
+            <a href="#playground" className="hover:text-[var(--text-primary)] transition-colors">Live Preview</a>
+            <a href="#how-it-works" className="hover:text-[var(--text-primary)] transition-colors">How It Works</a>
+            <a href="#features" className="hover:text-[var(--text-primary)] transition-colors">Features</a>
+            <a href="#pricing" className="hover:text-[var(--text-primary)] transition-colors">Pricing</a>
+            <Link href="/docs" className="hover:text-[var(--text-primary)] transition-colors">Docs</Link>
+          </nav>
 
-            {/* Pill Navigation Links */}
-            <nav className="hidden md:flex items-center gap-1 bg-[var(--bg-input)] p-1.5 rounded-2xl border border-[var(--border-color)]">
-              <a href="#features" className="px-4 py-2 rounded-xl text-xs font-extrabold text-[var(--text-secondary)] hover:text-[#2563EB] hover:bg-[#2563EB]/10 border border-transparent hover:border-[#2563EB]/20 transition-all duration-200">Architecture</a>
-              <a href="#autopilot" className="px-4 py-2 rounded-xl text-xs font-extrabold text-[var(--text-secondary)] hover:text-[#2563EB] hover:bg-[#2563EB]/10 border border-transparent hover:border-[#2563EB]/20 transition-all duration-200">AI Compactor</a>
-              <a href="#pricing" className="px-4 py-2 rounded-xl text-xs font-extrabold text-[var(--text-secondary)] hover:text-[#2563EB] hover:bg-[#2563EB]/10 border border-transparent hover:border-[#2563EB]/20 transition-all duration-200">Pricing Tiers</a>
-              <Link href="/docs" className="px-4 py-2 rounded-xl text-xs font-extrabold text-[#2563EB] hover:bg-[#2563EB]/10 border border-transparent hover:border-[#2563EB]/20 transition-all duration-200">Docs</Link>
-            </nav>
+          {/* Right Actions */}
+          <div className="flex items-center gap-2 sm:gap-2.5">
+            <button
+              onClick={toggleTheme}
+              type="button"
+              aria-label="Toggle Light and Dark Theme"
+              className="hidden sm:flex h-10 w-10 rounded-xl bg-[var(--bg-input)] border border-[var(--border-color)] text-[var(--text-primary)] items-center justify-center hover:border-[#2563EB]/40 transition-colors cursor-pointer"
+            >
+              {theme === 'dark' ? (
+                <Sun className="h-4 w-4 text-amber-400" />
+              ) : (
+                <Moon className="h-4 w-4 text-[#2563EB]" />
+              )}
+            </button>
 
-            {/* Action Bar & Theme Switcher */}
-            <div className="flex items-center gap-3">
-              <button
-                onClick={toggleTheme}
-                type="button"
-                aria-label="Toggle Theme"
-                title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-                className="h-10 px-3.5 rounded-xl bg-[var(--bg-input)] hover:bg-[#2563EB]/10 border border-[var(--border-color)] hover:border-[#2563EB]/30 text-[var(--text-primary)] transition-all text-xs font-extrabold shadow-xs cursor-pointer flex items-center justify-center gap-2"
+            {isLoggedIn ? (
+              <>
+                <Link
+                  href="/dashboard"
+                  className="h-10 px-4 rounded-xl bg-[#2563EB] hover:bg-blue-600 text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow-xs transition-colors"
+                >
+                  <span>Open Studio</span>
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+                <div className="hidden sm:block">
+                  <UserProfileDropdown />
+                </div>
+              </>
+            ) : (
+              <>
+                <Link
+                  href="/login"
+                  className="hidden sm:inline-flex h-10 px-4 rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] hover:bg-[var(--bg-input)] text-[var(--text-primary)] text-sm font-semibold items-center justify-center transition-colors"
+                >
+                  Sign In
+                </Link>
+                <Link
+                  href="/signup"
+                  className="h-10 px-4 rounded-xl bg-[#2563EB] hover:bg-blue-600 text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow-xs transition-colors"
+                >
+                  <span>Start Free</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </>
+            )}
+
+            {/* Mobile Hamburger Toggle */}
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
+              className="md:hidden h-11 w-11 -mr-1.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-input)] text-[var(--text-primary)] flex items-center justify-center cursor-pointer"
+            >
+              {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            </button>
+          </div>
+        </div>
+
+        {/* Mobile Dropdown Drawer */}
+        {mobileMenuOpen && (
+          <div className="md:hidden border-t border-[var(--border-color)] bg-[var(--bg-card)] px-4 py-4 space-y-2 animate-fadeIn">
+            {[
+              { label: 'Live Preview', href: '#playground' },
+              { label: 'How It Works', href: '#how-it-works' },
+              { label: 'Features', href: '#features' },
+              { label: 'Pricing', href: '#pricing' },
+            ].map((item) => (
+              <a
+                key={item.href}
+                href={item.href}
+                onClick={() => setMobileMenuOpen(false)}
+                className="min-h-[44px] flex items-center px-3 rounded-xl text-sm font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-input)]"
               >
-                {theme === 'dark' ? (
-                  <>
-                    <Sun className="h-4 w-4 text-amber-400" />
-                    <span className="text-xs font-bold">Light</span>
-                  </>
-                ) : (
-                  <>
-                    <Moon className="h-4 w-4 text-[#2563EB]" />
-                    <span className="text-xs font-bold">Dark</span>
-                  </>
-                )}
+                {item.label}
+              </a>
+            ))}
+            <Link
+              href="/docs"
+              onClick={() => setMobileMenuOpen(false)}
+              className="min-h-[44px] flex items-center px-3 rounded-xl text-sm font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-input)]"
+            >
+              Docs
+            </Link>
+
+            <div className="pt-2 border-t border-[var(--border-color)] flex items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={toggleTheme}
+                className="min-h-[44px] px-3.5 rounded-xl bg-[var(--bg-input)] border border-[var(--border-color)] text-xs font-bold text-[var(--text-primary)] flex items-center gap-2 cursor-pointer"
+              >
+                {theme === 'dark' ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4 text-[#2563EB]" />}
+                <span>{theme === 'dark' ? 'Light Mode' : 'Dark Mode'}</span>
               </button>
 
-              {isLoggedIn ? (
-                <>
-                  <Link
-                    href="/dashboard"
-                    className="h-10 px-4 rounded-xl bg-[#2563EB] hover:bg-blue-600 text-white text-xs font-extrabold flex items-center justify-center gap-2 shadow-md shadow-blue-500/25 transition-all cursor-pointer"
-                  >
-                    <Zap className="h-4 w-4" />
-                    <span>Go to Dashboard</span>
-                  </Link>
-
-                  {/* High-End User Profile Avatar Dropdown Menu */}
-                  <UserProfileDropdown />
-                </>
-              ) : (
-                <>
-                  <Link href="/login" className="h-10 px-4 rounded-xl border border-[var(--border-color)] bg-[var(--bg-input)] hover:bg-[#2563EB]/10 hover:border-[#2563EB]/30 text-[var(--text-primary)] hover:text-[#2563EB] text-xs font-extrabold flex items-center justify-center transition-all shadow-xs">
-                    Sign In
-                  </Link>
-
-                  <Link 
-                    href="/signup" 
-                    className="h-10 px-5 rounded-xl bg-[#2563EB] hover:bg-blue-600 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-md shadow-blue-500/25 transition-all cursor-pointer"
-                  >
-                    <Sparkles className="h-3.5 w-3.5" />
-                    <span>Get Started</span>
-                  </Link>
-                </>
+              {!isLoggedIn && (
+                <Link
+                  href="/login"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="min-h-[44px] flex-1 rounded-xl border border-[var(--border-color)] bg-[var(--bg-input)] text-sm font-bold text-[var(--text-primary)] flex items-center justify-center"
+                >
+                  Sign In
+                </Link>
               )}
             </div>
           </div>
-        </header>
+        )}
+      </header>
 
-        {/* Hero Section */}
-        <section className="max-w-7xl mx-auto px-6 pt-16 pb-20 md:pt-24 md:pb-28 text-center space-y-8">
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-blue-500/10 border border-blue-500/20 text-[#2563EB] text-xs font-semibold uppercase tracking-wider">
-            <Sparkles className="h-3.5 w-3.5" />
-            OmniSync Publishing Engine v2.0
+      {/* Hero Section */}
+      <section className="max-w-5xl mx-auto px-4 sm:px-6 pt-12 pb-12 sm:pt-20 sm:pb-16 text-center space-y-6">
+        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[var(--bg-card)] border border-[var(--border-color)] text-xs font-semibold text-[var(--text-secondary)] shadow-2xs">
+          <span className="w-2 h-2 rounded-full bg-emerald-500" />
+          <span>Built for LinkedIn, Instagram, X &amp; Facebook</span>
+        </div>
+
+        <h1 className="text-3xl sm:text-5xl md:text-6xl font-extrabold tracking-tight leading-[1.12] text-[var(--text-primary)] max-w-4xl mx-auto">
+          Write one idea. Publish tailored posts everywhere.
+        </h1>
+
+        <p className="text-sm sm:text-lg text-[var(--text-secondary)] max-w-2xl mx-auto leading-relaxed">
+          Turn a quick prompt or article link into platform-ready posts—formatted natively for each feed, previewed before publishing, and scheduled on autopilot.
+        </p>
+
+        {/* Primary CTA Row (Stacked full-width on phones) */}
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 pt-2 max-w-md sm:max-w-none mx-auto">
+          <Link
+            href={isLoggedIn ? '/composer' : '/signup'}
+            className="min-h-[48px] px-6 py-3 rounded-xl bg-[#2563EB] hover:bg-blue-600 text-white font-bold text-sm shadow-sm transition-all flex items-center justify-center gap-2"
+          >
+            <span>{isLoggedIn ? 'Create New Post' : 'Start Free — 30 AI Credits'}</span>
+            <ArrowRight className="h-4 w-4" />
+          </Link>
+          <a
+            href="#playground"
+            className="min-h-[48px] px-6 py-3 rounded-xl bg-[var(--bg-card)] border border-[var(--border-color)] hover:bg-[var(--bg-input)] text-[var(--text-primary)] font-semibold text-sm transition-colors flex items-center justify-center gap-2"
+          >
+            <span>See Live Example</span>
+          </a>
+        </div>
+
+        <p className="text-xs text-[var(--text-secondary)] font-medium">
+          Official OAuth login · Review drafts before they go live · No credit card required
+        </p>
+
+        {/* Honest Channel Matrix */}
+        <div className="pt-4 space-y-3">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 max-w-3xl mx-auto">
+            {CORE_CHANNELS.filter((c) => (platformStatus[c.key] || 'COMING_SOON') !== 'DISABLED').map((ch) => {
+              const isLive = (platformStatus[ch.key] || 'COMING_SOON') === 'ENABLED';
+              return (
+                <div
+                  key={ch.key}
+                  className="p-3 rounded-xl bg-[var(--bg-card)] border border-[var(--border-color)] text-left flex items-start justify-between gap-2"
+                >
+                  <div>
+                    <p className="text-xs sm:text-sm font-bold text-[var(--text-primary)]">{ch.name}</p>
+                    <p className="text-[11px] text-[var(--text-secondary)]">{ch.detail}</p>
+                  </div>
+                  <span
+                    className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${
+                      isLive
+                        ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                        : 'bg-[var(--bg-input)] text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    <span className={`w-1.5 h-1.5 rounded-full ${isLive ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+                    {isLive ? 'Live' : 'Soon'}
+                  </span>
+                </div>
+              );
+            })}
           </div>
-
-          <h1 className="text-4xl sm:text-5xl md:text-6xl font-black tracking-tight leading-[1.1] max-w-4xl mx-auto text-[var(--text-primary)]">
-            Automate Your Social Media <br />
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-pink-500 via-rose-500 to-[#2563EB]">
-              Starting with Instagram Autopilot
-            </span>
-          </h1>
-
-          <p className="text-[var(--text-secondary)] text-sm md:text-base leading-relaxed max-w-2xl mx-auto font-medium">
-            Connect your accounts, set your brand niche, and let OpenAI automatically generate, format, schedule, and publish high-converting organic posts on Redis queues.
+          <p className="text-[11px] text-[var(--text-secondary)]">
+            More coming soon: {EXPANSION_CHANNELS.join(' · ')}
           </p>
+        </div>
+      </section>
 
-          {/* Multi-Channel Network Badges Strip (Dynamic Real-Time Matrix) */}
-          <div className="pt-6 pb-2">
-            <p className="text-xs font-extrabold uppercase tracking-widest text-[#2563EB] mb-4">
-              Supported Publishing Channels & Upcoming Expansions
-            </p>
-            <div className="flex flex-wrap justify-center gap-3 max-w-4xl mx-auto">
-              {[
-                { key: 'INSTAGRAM', name: 'Instagram', color: 'text-pink-500', bg: 'bg-pink-500/10 border-pink-500/30' },
-                { key: 'LINKEDIN', name: 'LinkedIn', color: 'text-[#0a66c2]', bg: 'bg-[#0a66c2]/10 border-[#0a66c2]/30' },
-                { key: 'FACEBOOK', name: 'Facebook', color: 'text-blue-600', bg: 'bg-blue-500/10 border-blue-500/30' },
-                { key: 'X', name: 'X (Twitter)', color: 'text-[var(--text-primary)]', bg: 'bg-[var(--bg-input)] border-[var(--border-color)]' },
-                { key: 'YOUTUBE', name: 'YouTube', color: 'text-rose-600', bg: 'bg-rose-500/10 border-rose-500/30' },
-                { key: 'THREADS', name: 'Threads', color: 'text-[var(--text-primary)]', bg: 'bg-[var(--bg-input)] border-[var(--border-color)]' },
-                { key: 'PINTEREST', name: 'Pinterest', color: 'text-rose-500', bg: 'bg-rose-500/10 border-rose-500/30' },
-                { key: 'REDDIT', name: 'Reddit', color: 'text-orange-500', bg: 'bg-orange-500/10 border-orange-500/30' },
-                { key: 'BLUESKY', name: 'Bluesky', color: 'text-sky-500', bg: 'bg-sky-500/10 border-sky-500/30' },
-                { key: 'MASTODON', name: 'Mastodon', color: 'text-indigo-500', bg: 'bg-indigo-500/10 border-indigo-500/30' },
-              ]
-                .filter((channel) => (platformStatus[channel.key] || 'COMING_SOON') !== 'DISABLED')
-                .map((channel, cIdx) => {
-                  const status = platformStatus[channel.key] || (channel.key === 'INSTAGRAM' ? 'ENABLED' : 'COMING_SOON');
-                  const isLive = status === 'ENABLED';
-
-                  return (
-                    <div
-                      key={cIdx}
-                      className={`flex items-center gap-2 px-3.5 py-2 rounded-2xl border ${channel.bg} transition-all duration-300 hover:scale-105 shadow-xs cursor-pointer group`}
-                    >
-                      <span className={`text-xs font-black ${channel.color}`}>
-                        {channel.name}
-                      </span>
-                      <span className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-full border ${
-                        isLive 
-                          ? 'bg-emerald-500/20 text-emerald-500 border-emerald-500/40 shadow-xs' 
-                          : 'bg-amber-500/20 text-amber-500 border-amber-500/30'
-                      }`}>
-                        {isLive ? 'Live' : 'Coming Soon'}
-                      </span>
-                    </div>
-                  );
-                })}
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-center gap-4 pt-4">
-            <Link 
-              href={isLoggedIn ? "/composer" : "/signup"}
-              className="px-8 py-4 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-extrabold text-sm shadow-xl shadow-blue-500/30 transition-all flex items-center gap-2 group cursor-pointer"
-            >
-              <span>{isLoggedIn ? "Launch AI Composer Studio" : "Start Free OmniSync"}</span>
-              <ArrowRight className="h-4.5 w-4.5 group-hover:translate-x-1 transition-transform" />
-            </Link>
-            <Link 
-              href={isLoggedIn ? "/profile" : "/login"}
-              className="px-8 py-4 rounded-2xl bg-[var(--bg-card)] border border-[var(--border-color)] hover:bg-[var(--bg-input)] hover:border-[#2563EB] text-[var(--text-primary)] font-bold text-sm transition-all flex items-center gap-2 cursor-pointer shadow-xs"
-            >
-              <Play className="h-4 w-4 fill-[#2563EB] text-[#2563EB]" />
-              <span>{isLoggedIn ? "Account Profile" : "Live Workspace Demo"}</span>
-            </Link>
-          </div>
-
-          {/* Interactive Floating Preview Card */}
-          <div className="max-w-6xl mx-auto pt-12 md:pt-16">
-            <div className="relative p-2.5 bg-[var(--bg-card)] border border-[var(--border-color)] rounded-3xl backdrop-blur-md shadow-2xl group overflow-hidden">
-              <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-6 md:p-8 text-left space-y-6">
-                {/* Simulated Header */}
-                <div className="flex items-center justify-between pb-4 border-b border-[var(--border-color)]">
-                  <div className="flex items-center gap-3.5">
-                    <div className="w-10 h-10 rounded-xl bg-[#2563EB] flex items-center justify-center text-white font-extrabold text-sm shadow-md shadow-blue-500/20">
-                      SA
-                    </div>
-                    <div>
-                      <span className="text-sm font-extrabold text-[var(--text-primary)] block">Workspace Console</span>
-                      <div className="flex items-center gap-1.5 mt-0.5">
-                        <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                        <span className="text-xs text-emerald-600 dark:text-emerald-400 font-bold uppercase tracking-wider block">Autopilot Active</span>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="w-3 h-3 rounded-full bg-rose-500/40" />
-                    <span className="w-3 h-3 rounded-full bg-amber-500/40" />
-                    <span className="w-3 h-3 rounded-full bg-emerald-500/40" />
-                  </div>
-                </div>
-
-                {/* Simulated Post adaptation */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                  {/* Instagram адаптер (Live) */}
-                  <div className="bg-[var(--bg-card)] border-2 border-pink-500/40 rounded-2xl p-5 space-y-3 shadow-sm relative overflow-hidden">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2.5">
-                        <div className="bg-[#e1306c]/10 p-2 rounded-xl text-[#e1306c]">
-                          <InstagramBrandIcon className="w-4 h-4 text-[#e1306c]" />
-                        </div>
-                        <span className="text-xs text-[var(--text-primary)] font-extrabold uppercase tracking-wider">Instagram Feed</span>
-                      </div>
-                      <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-500 border border-emerald-500/30">
-                        Live
-                      </span>
-                    </div>
-                    <div className="h-24 bg-[var(--bg-input)] rounded-xl flex items-center justify-center border border-[var(--border-color)]">
-                      <span className="text-xs text-[var(--text-secondary)] font-bold">Visual Graphic & Auto-Captions</span>
-                    </div>
-                  </div>
-
-                  {/* LinkedIn адаптер */}
-                  <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-5 space-y-3 hover:border-slate-700/80 transition-all duration-300 shadow-sm">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2.5">
-                        <div className="bg-[#0a66c2]/10 p-2 rounded-xl text-[#0a66c2]">
-                          <LinkedInBrandIcon className="w-4 h-4 text-[#0a66c2]" />
-                        </div>
-                        <span className="text-xs text-[var(--text-primary)] font-extrabold uppercase tracking-wider">LinkedIn post</span>
-                      </div>
-                      <span className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-full border ${
-                        platformStatus['LINKEDIN'] === 'ENABLED'
-                          ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/30'
-                          : 'bg-amber-500/10 text-amber-500 border-amber-500/30'
-                      }`}>
-                        {platformStatus['LINKEDIN'] === 'ENABLED' ? 'Live' : 'Coming Soon'}
-                      </span>
-                    </div>
-                    <p className="text-xs md:text-sm text-[var(--text-secondary)] leading-relaxed font-medium">
-                      💡 Systemizing your workflow isn&apos;t about spending more hours—it&apos;s about building leverage. Here is how our team scales organic outreach...
-                    </p>
-                  </div>
-
-                  {/* X адаптер */}
-                  <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-5 space-y-3 hover:border-slate-700/80 transition-all duration-300 shadow-sm">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2.5">
-                        <div className="bg-[var(--bg-input)] p-2 rounded-xl text-[var(--text-primary)] border border-[var(--border-color)]">
-                          <XBrandIcon className="w-4 h-4 text-[var(--text-primary)]" />
-                        </div>
-                        <span className="text-xs text-[var(--text-primary)] font-extrabold uppercase tracking-wider">X Tweet</span>
-                      </div>
-                      <span className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-full border ${
-                        platformStatus['X'] === 'ENABLED'
-                          ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/30'
-                          : 'bg-amber-500/10 text-amber-500 border-amber-500/30'
-                      }`}>
-                        {platformStatus['X'] === 'ENABLED' ? 'Live' : 'Coming Soon'}
-                      </span>
-                    </div>
-                    <p className="text-xs md:text-sm text-[var(--text-secondary)] leading-relaxed font-medium">
-                      Stop overthinking your content strategy. Focus on consistency, leverage AI for compaction, and schedule everything ahead. Simplicity scales. 🚀
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* Feature Grid */}
-        <section id="features" className="max-w-7xl mx-auto px-6 py-20 border-t border-[var(--border-color)] space-y-16">
-          <div className="text-center max-w-2xl mx-auto space-y-3">
-            <h2 className="text-sm font-extrabold text-[#2563EB] uppercase tracking-widest">Everything You Need To Scale</h2>
-            <p className="text-3xl sm:text-4xl font-extrabold text-[var(--text-primary)] tracking-tight">Full-Stack Social Autopilot Capabilities</p>
-            <p className="text-base text-[var(--text-secondary)] font-medium leading-relaxed">Manage all your social media accounts in one powerful dashboard with AI-driven content compaction and automated scheduling</p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-            {/* Feature 1 */}
-            <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-3xl p-7 shadow-sm hover:border-[#2563EB] hover:shadow-xl transition-all duration-300 group">
-              <div className="bg-[#2563EB]/10 group-hover:bg-[#2563EB] p-4 rounded-2xl text-[#2563EB] group-hover:text-white transition-all w-fit mb-5">
-                <Brain className="h-7 w-7" />
-              </div>
-              <h3 className="font-extrabold text-lg text-[var(--text-primary)] mb-2.5">Anti-Repetitive Memory Engine</h3>
-              <p className="text-sm text-[var(--text-secondary)] leading-relaxed font-normal">
-                Prevents duplicate posts. Our AI compaction engine analyzes recently published content to maintain brand tone while generating fresh, original ideas every single day.
-              </p>
-            </div>
-
-            {/* Feature 2 */}
-            <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-3xl p-7 shadow-sm hover:border-[#2563EB] hover:shadow-xl transition-all duration-300 group">
-              <div className="bg-emerald-500/10 group-hover:bg-emerald-500 p-4 rounded-2xl text-emerald-500 group-hover:text-white transition-all w-fit mb-5">
-                <Users className="h-7 w-7" />
-              </div>
-              <h3 className="font-extrabold text-lg text-[var(--text-primary)] mb-2.5">Multi-Channel Adaptive Composer</h3>
-              <p className="text-sm text-[var(--text-secondary)] leading-relaxed font-normal">
-                Enter a single prompt topic and adapt it instantly for Instagram (emojis & hashtags), LinkedIn (thought leadership), X (tweets & threads), or Facebook.
-              </p>
-            </div>
-
-            {/* Feature 3 */}
-            <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-3xl p-7 shadow-sm hover:border-[#2563EB] hover:shadow-xl transition-all duration-300 group">
-              <div className="bg-cyan-500/10 group-hover:bg-cyan-500 p-4 rounded-2xl text-cyan-500 group-hover:text-white transition-all w-fit mb-5">
-                <ShieldCheck className="h-7 w-7" />
-              </div>
-              <h3 className="font-extrabold text-lg text-[var(--text-primary)] mb-2.5">AES-256-GCM Bank Security</h3>
-              <p className="text-sm text-[var(--text-secondary)] leading-relaxed font-normal">
-                SaaS-grade database encryption. Social OAuth tokens and account credentials are encrypted with native authenticated AES algorithms before saving.
-              </p>
-            </div>
-
-            {/* Feature 4 */}
-            <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-3xl p-7 shadow-sm hover:border-[#2563EB] hover:shadow-xl transition-all duration-300 group">
-              <div className="bg-amber-500/10 group-hover:bg-amber-500 p-4 rounded-2xl text-amber-500 group-hover:text-white transition-all w-fit mb-5">
-                <Clock className="h-7 w-7" />
-              </div>
-              <h3 className="font-extrabold text-lg text-[var(--text-primary)] mb-2.5">BullMQ & Redis Scheduler</h3>
-              <p className="text-sm text-[var(--text-secondary)] leading-relaxed font-normal">
-                Asynchronous posting queue pipeline. Automatically dispatches your queued publications at peak engagement slots without missing a single post.
-              </p>
-            </div>
-
-            {/* Feature 5 */}
-            <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-3xl p-7 shadow-sm hover:border-[#2563EB] hover:shadow-xl transition-all duration-300 group">
-              <div className="bg-[#2563EB]/10 group-hover:bg-[#2563EB] p-4 rounded-2xl text-[#2563EB] group-hover:text-white transition-all w-fit mb-5">
-                <Sliders className="h-7 w-7" />
-              </div>
-              <h3 className="font-extrabold text-lg text-[var(--text-primary)] mb-2.5">Team & Agency Control</h3>
-              <p className="text-sm text-[var(--text-secondary)] leading-relaxed font-normal">
-                Role-Based Access Control. Manage multiple client workspaces, set approval permissions, and trigger on-demand autopilot cycles seamlessly.
-              </p>
-            </div>
-
-            {/* Feature 6 */}
-            <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-3xl p-7 shadow-sm hover:border-[#2563EB] hover:shadow-xl transition-all duration-300 group">
-              <div className="bg-rose-500/10 group-hover:bg-rose-500 p-4 rounded-2xl text-rose-500 group-hover:text-white transition-all w-fit mb-5">
-                <Layers className="h-7 w-7" />
-              </div>
-              <h3 className="font-extrabold text-lg text-[var(--text-primary)] mb-2.5">Media Upload Pipeline</h3>
-              <p className="text-sm text-[var(--text-secondary)] leading-relaxed font-normal">
-                HD media uploads standardized to Cloudinary CDN storage. Attach high-resolution images and videos to make your social posts stand out.
-              </p>
-            </div>
-          </div>
-        </section>
-
-        {/* Pricing Section */}
-        <section id="pricing" className="max-w-7xl mx-auto px-6 py-20 border-t border-[var(--border-color)] space-y-16">
-          <div className="text-center max-w-xl mx-auto space-y-3">
-            <h2 className="text-sm font-extrabold text-[#2563EB] uppercase tracking-widest">Subscription Pricing</h2>
-            <p className="text-3xl sm:text-4xl font-extrabold text-[var(--text-primary)] tracking-tight">Simple, transparent, developer-friendly tiers</p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-3xl mx-auto">
-            {/* Free plan */}
-            <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-3xl p-8 space-y-6 shadow-sm">
-              <div className="flex justify-between items-center">
-                <div>
-                  <h3 className="font-extrabold text-xl text-[var(--text-primary)]">Starter Free</h3>
-                  <span className="text-xs text-[var(--text-secondary)] block uppercase font-bold mt-1">15 credits/month</span>
-                </div>
-                <span className="text-3xl font-black text-[var(--text-primary)]">$0</span>
-              </div>
-              <ul className="text-sm text-[var(--text-secondary)] space-y-3 leading-relaxed font-medium">
-                <li>✔ Basic AI social post composer</li>
-                <li>✔ Connect up to 2 social accounts</li>
-                <li>✔ Manual post queuing and scheduling</li>
-                <li>✖ Real-time AI Compactor checks</li>
-              </ul>
-              <Link 
-                href="/signup"
-                className="w-full py-3.5 rounded-2xl bg-[var(--bg-input)] hover:bg-[#2563EB] hover:text-white border border-[var(--border-color)] text-[var(--text-primary)] font-bold text-sm text-center block transition-all shadow-xs cursor-pointer"
-              >
-                Sign Up Free
-              </Link>
-            </div>
-
-            {/* Premium plan */}
-            <div className="bg-[#2563EB]/5 border-2 border-[#2563EB] rounded-3xl p-8 space-y-6 relative overflow-hidden shadow-xl">
-              <div className="absolute top-4 right-4 bg-[#2563EB] text-white text-xs font-extrabold px-3.5 py-1 rounded-full uppercase tracking-wider shadow-sm">
-                Popular
-              </div>
-              <div className="flex justify-between items-center">
-                <div>
-                  <h3 className="font-extrabold text-xl text-[var(--text-primary)]">Autopilot Premium</h3>
-                  <span className="text-xs text-[#2563EB] block uppercase font-extrabold mt-1">Unlimited credits</span>
-                </div>
-                <span className="text-3xl font-black text-[var(--text-primary)]">$29<span className="text-sm text-[var(--text-secondary)] font-semibold">/mo</span></span>
-              </div>
-              <ul className="text-sm text-[var(--text-secondary)] space-y-3 leading-relaxed font-medium">
-                <li>✔ <strong>Autonomous Daily Autopilot Posting</strong></li>
-                <li>✔ Connect unlimited social accounts</li>
-                <li>✔ Anti-repetitive Memory Compactor Engine</li>
-                <li>✔ HD media upload pipeline via Cloudinary</li>
-              </ul>
-              <Link 
-                href="/signup"
-                className="w-full py-3.5 rounded-2xl bg-[#2563EB] hover:bg-blue-600 text-white font-bold text-sm text-center block shadow-lg shadow-blue-500/25 transition-all cursor-pointer"
-              >
-                Upgrade to Premium
-              </Link>
-            </div>
-          </div>
-        </section>
-
-        {/* High-Converting Electric Blue Bottom Conversion CTA Banner (Drital Hub Style) */}
-        <section className="max-w-7xl mx-auto px-6 py-12">
-          <div className="bg-gradient-to-r from-[#2563EB] via-blue-600 to-indigo-700 text-white rounded-3xl p-10 md:p-14 shadow-2xl relative overflow-hidden flex flex-col md:flex-row items-center justify-between gap-8">
-            <div className="space-y-3 text-center md:text-left max-w-xl">
-              <h2 className="text-3xl sm:text-4xl font-black tracking-tight leading-tight">
-                Automate Your Social Media & Save Hours Every Week
+      {/* Interactive Live Preview Playground */}
+      <section id="playground" className="max-w-5xl mx-auto px-4 sm:px-6 pb-16 sm:pb-24">
+        <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-4 sm:p-6 md:p-8 shadow-sm space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[var(--border-color)] pb-4">
+            <div>
+              <h2 className="text-base sm:text-lg font-bold text-[var(--text-primary)]">
+                See How One Idea Adapts Per Channel
               </h2>
-              <p className="text-blue-100 text-sm md:text-base font-medium leading-relaxed">
-                Connect your social channels today. Let AI format your posts, schedule content, and scale your organic presence automatically.
+              <p className="text-xs sm:text-sm text-[var(--text-secondary)]">
+                Pick a sample topic, then tap a platform tab to inspect the tailored output.
               </p>
             </div>
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
+              {PLAYGROUND_TOPICS.map((t) => (
+                <button
+                  key={t.key}
+                  type="button"
+                  onClick={() => setSelectedTopicKey(t.key)}
+                  className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
+                    selectedTopicKey === t.key
+                      ? 'bg-[#2563EB] text-white'
+                      : 'bg-[var(--bg-input)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          </div>
 
-            <Link
-              href="/signup"
-              className="px-8 py-4 bg-white text-[#2563EB] hover:bg-slate-100 font-extrabold text-sm rounded-2xl shadow-xl transition-all hover:scale-105 shrink-0 flex items-center gap-2 cursor-pointer"
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            {/* Input Prompt Side */}
+            <div className="lg:col-span-5 bg-[var(--bg-input)]/60 border border-[var(--border-color)] rounded-xl p-4 space-y-2.5">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)] block">
+                Your 1-Line Input
+              </span>
+              <p className="text-sm font-medium text-[var(--text-primary)] leading-relaxed">
+                &ldquo;{activeTopic.prompt}&rdquo;
+              </p>
+              <div className="pt-2 border-t border-[var(--border-color)] flex flex-wrap gap-2 text-[11px] text-[var(--text-secondary)] font-medium">
+                <span>Brand voice applied</span>
+                <span>·</span>
+                <span>Tailored per feed</span>
+              </div>
+            </div>
+
+            {/* Platform Preview Side */}
+            <div className="lg:col-span-7 space-y-3">
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                {(['LINKEDIN', 'INSTAGRAM', 'X', 'FACEBOOK'] as PreviewChannelKey[]).map((ch) => (
+                  <button
+                    key={ch}
+                    type="button"
+                    onClick={() => setSelectedChannelKey(ch)}
+                    className={`min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer whitespace-nowrap ${
+                      selectedChannelKey === ch
+                        ? 'bg-[var(--bg-card)] border-[#2563EB] text-[#2563EB]'
+                        : 'bg-[var(--bg-input)]/50 border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {ch === 'X' ? 'X (Twitter)' : ch.charAt(0) + ch.slice(1).toLowerCase()}
+                  </button>
+                ))}
+              </div>
+
+              <div className="bg-[var(--bg-app)] border border-[var(--border-color)] rounded-xl p-4 sm:p-5 space-y-3">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-bold text-[#2563EB]">{activePreview.format}</span>
+                  <span className="font-mono text-[11px] text-[var(--text-secondary)]">{activePreview.charCount}</span>
+                </div>
+                <p className="text-sm text-[var(--text-primary)] whitespace-pre-line leading-relaxed">
+                  {activePreview.text}
+                </p>
+                <div className="pt-2.5 border-t border-[var(--border-color)] text-xs text-[var(--text-secondary)] flex items-center gap-2">
+                  <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" />
+                  <span>{activePreview.note}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* How It Works in 3 Steps */}
+      <section id="how-it-works" className="max-w-5xl mx-auto px-4 sm:px-6 pb-16 sm:pb-24 space-y-8">
+        <div className="text-center space-y-2 max-w-xl mx-auto">
+          <h2 className="text-2xl sm:text-3xl font-extrabold text-[var(--text-primary)] tracking-tight">
+            From idea to published in 3 simple steps
+          </h2>
+          <p className="text-sm text-[var(--text-secondary)]">
+            Set up your workflow once, then focus on sharing good work.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6">
+          {[
+            {
+              step: '01',
+              title: 'Connect your channels',
+              desc: 'Link LinkedIn, Instagram, X, or Facebook using official OAuth—no password sharing.',
+            },
+            {
+              step: '02',
+              title: 'Set your voice & slots',
+              desc: 'Save your brand niche once and pick the days and times your audience is active.',
+            },
+            {
+              step: '03',
+              title: 'Approve or auto-publish',
+              desc: 'Review generated drafts before they go live, or schedule posts across every feed at once.',
+            },
+          ].map((item) => (
+            <div
+              key={item.step}
+              className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-5 sm:p-6 space-y-2.5"
             >
-              <span>Get Started Free Now</span>
-              <ArrowRight className="h-4.5 w-4.5" />
+              <span className="text-xs font-mono font-bold text-[#2563EB]">{item.step}</span>
+              <h3 className="text-base font-bold text-[var(--text-primary)]">{item.title}</h3>
+              <p className="text-sm text-[var(--text-secondary)] leading-relaxed">{item.desc}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* 4 Core Features */}
+      <section id="features" className="max-w-5xl mx-auto px-4 sm:px-6 pb-16 sm:pb-24 space-y-8">
+        <div className="text-center space-y-2 max-w-xl mx-auto">
+          <h2 className="text-2xl sm:text-3xl font-extrabold text-[var(--text-primary)] tracking-tight">
+            Everything needed for steady organic growth
+          </h2>
+          <p className="text-sm text-[var(--text-secondary)]">
+            Built to save hours each week without losing your authentic voice.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
+          {[
+            {
+              icon: FileText,
+              title: 'Smart Channel Adaptation',
+              desc: 'One topic or article link automatically adapts to LinkedIn long-form, Instagram carousels, and short X posts.',
+            },
+            {
+              icon: Clock,
+              title: 'Draft-First Auto-Pilot',
+              desc: 'Recurring schedules generate drafts at your review time first, so nothing publishes without your sign-off.',
+            },
+            {
+              icon: MessageSquare,
+              title: 'Safe Link & First-Comment Rules',
+              desc: 'Keep external URLs cleanly in the first comment on LinkedIn with built-in daily safety caps.',
+            },
+            {
+              icon: ImageIcon,
+              title: 'Visual Cards & Optimized Media',
+              desc: 'Upload images/videos optimized on Cloudflare R2 or generate carousel slides and visuals inside the studio.',
+            },
+          ].map((feat) => {
+            const Icon = feat.icon;
+            return (
+              <div
+                key={feat.title}
+                className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-5 sm:p-6 flex items-start gap-4"
+              >
+                <div className="h-10 w-10 rounded-xl bg-[#2563EB]/10 text-[#2563EB] flex items-center justify-center shrink-0">
+                  <Icon className="h-5 w-5" />
+                </div>
+                <div className="space-y-1">
+                  <h3 className="text-base font-bold text-[var(--text-primary)]">{feat.title}</h3>
+                  <p className="text-sm text-[var(--text-secondary)] leading-relaxed">{feat.desc}</p>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Pricing (Aligned with Backend FREE / PRO / ENTERPRISE Matrix) */}
+      <section id="pricing" className="max-w-5xl mx-auto px-4 sm:px-6 pb-16 sm:pb-24 space-y-8">
+        <div className="text-center space-y-2 max-w-xl mx-auto">
+          <h2 className="text-2xl sm:text-3xl font-extrabold text-[var(--text-primary)] tracking-tight">
+            Simple plans that grow with you
+          </h2>
+          <p className="text-sm text-[var(--text-secondary)]">
+            Start free with 30 AI credits. Upgrade anytime when you need higher volume or extra channels.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          {[
+            {
+              name: 'Free',
+              price: '$0',
+              period: '/month',
+              badge: null,
+              desc: 'For creators testing a calm multi-channel routine.',
+              cta: isLoggedIn ? 'Current Workspace' : 'Start Free',
+              href: isLoggedIn ? '/dashboard' : '/signup',
+              highlight: false,
+              items: [
+                '30 AI generation credits / mo',
+                'LinkedIn & Instagram publishing',
+                'Media optimization & scheduling',
+                'Auto first-comment support',
+              ],
+            },
+            {
+              name: 'Pro',
+              price: '$19',
+              period: '/month',
+              badge: 'Popular',
+              desc: 'For active founders & marketers publishing weekly.',
+              cta: isLoggedIn ? 'View Plan' : 'Get Started with Pro',
+              href: isLoggedIn ? '/profile' : '/signup',
+              highlight: true,
+              items: [
+                '500 AI generation credits / mo',
+                'Recurring Auto-Pilot schedules',
+                'Carousel slides & AI visuals',
+                'Post hook score & analytics',
+              ],
+            },
+            {
+              name: 'Enterprise',
+              price: '$49',
+              period: '/month',
+              badge: null,
+              desc: 'For teams running every social channel at scale.',
+              cta: isLoggedIn ? 'Manage Plan' : 'Start Enterprise',
+              href: isLoggedIn ? '/profile' : '/signup',
+              highlight: false,
+              items: [
+                '9,999 AI generation credits / mo',
+                'All live channels (incl. X & Facebook)',
+                'Company Pages & multi-account',
+                'Priority queue & support',
+              ],
+            },
+          ].map((plan) => (
+            <div
+              key={plan.name}
+              className={`rounded-2xl p-6 flex flex-col justify-between space-y-6 bg-[var(--bg-card)] border ${
+                plan.highlight
+                  ? 'border-[#2563EB] ring-1 ring-[#2563EB]/25 shadow-sm'
+                  : 'border-[var(--border-color)]'
+              }`}
+            >
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-lg font-bold text-[var(--text-primary)]">{plan.name}</h3>
+                  {plan.badge && (
+                    <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#2563EB]/10 text-[#2563EB]">
+                      {plan.badge}
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-baseline gap-1">
+                  <span className="text-3xl font-extrabold text-[var(--text-primary)]">{plan.price}</span>
+                  <span className="text-xs text-[var(--text-secondary)]">{plan.period}</span>
+                </div>
+                <p className="text-xs text-[var(--text-secondary)]">{plan.desc}</p>
+                <ul className="space-y-2.5 pt-2 border-t border-[var(--border-color)]">
+                  {plan.items.map((item) => (
+                    <li key={item} className="flex items-center gap-2 text-xs text-[var(--text-primary)] font-medium">
+                      <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" />
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <Link
+                href={plan.href}
+                className={`min-h-[44px] w-full rounded-xl text-sm font-bold flex items-center justify-center transition-colors ${
+                  plan.highlight
+                    ? 'bg-[#2563EB] hover:bg-blue-600 text-white'
+                    : 'bg-[var(--bg-input)] hover:bg-[var(--border-color)] text-[var(--text-primary)]'
+                }`}
+              >
+                {plan.cta}
+              </Link>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Final Conversion Banner */}
+      <section className="max-w-5xl mx-auto px-4 sm:px-6 pb-16">
+        <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-6 sm:p-10 text-center space-y-4">
+          <h2 className="text-xl sm:text-3xl font-extrabold text-[var(--text-primary)] tracking-tight">
+            Ready to simplify your weekly social workflow?
+          </h2>
+          <p className="text-sm text-[var(--text-secondary)] max-w-lg mx-auto">
+            Create your free account in 30 seconds and publish your first multi-channel post today.
+          </p>
+          <div className="pt-1">
+            <Link
+              href={isLoggedIn ? '/composer' : '/signup'}
+              className="inline-flex min-h-[48px] px-7 py-3 rounded-xl bg-[#2563EB] hover:bg-blue-600 text-white font-bold text-sm items-center justify-center gap-2 transition-colors"
+            >
+              <span>{isLoggedIn ? 'Open Studio' : 'Create Free Account'}</span>
+              <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
-        </section>
+        </div>
+      </section>
 
-        <footer className="border-t border-[var(--border-color)] py-10 text-center text-xs text-[var(--text-secondary)] space-y-3">
-          <div className="flex items-center justify-center gap-6 font-bold text-xs">
-            <Link href="/docs" className="hover:text-[#2563EB] transition-colors">Documentation</Link>
-            <Link href="/privacy" className="hover:text-[#2563EB] transition-colors">Privacy Policy</Link>
-            <Link href="/terms" className="hover:text-[#2563EB] transition-colors">Terms of Service</Link>
+      {/* Clean Structured Footer */}
+      <footer className="border-t border-[var(--border-color)] bg-[var(--bg-card)]">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-10 grid grid-cols-2 md:grid-cols-4 gap-8 text-xs">
+          <div className="col-span-2 md:col-span-1 space-y-2.5">
+            <BrandLogo href="/" size="sm" subtitleText={APP_BRAND.STUDIO_SUBTITLE} />
+            <p className="text-[var(--text-secondary)] leading-relaxed">
+              Write once, adapt natively, and publish across your social channels on schedule.
+            </p>
           </div>
-          <p>© {new Date().getFullYear()} OmniSync Social AI. Developed with verified modern SaaS aesthetics.</p>
-        </footer>
-      </div>
-    );
+
+          <div className="space-y-2">
+            <p className="font-bold text-[var(--text-primary)] uppercase tracking-wider text-[11px]">Product</p>
+            <ul className="space-y-1.5 text-[var(--text-secondary)]">
+              <li><a href="#playground" className="hover:text-[var(--text-primary)]">Live Preview</a></li>
+              <li><a href="#how-it-works" className="hover:text-[var(--text-primary)]">How It Works</a></li>
+              <li><a href="#features" className="hover:text-[var(--text-primary)]">Features</a></li>
+              <li><a href="#pricing" className="hover:text-[var(--text-primary)]">Pricing</a></li>
+            </ul>
+          </div>
+
+          <div className="space-y-2">
+            <p className="font-bold text-[var(--text-primary)] uppercase tracking-wider text-[11px]">Workspace</p>
+            <ul className="space-y-1.5 text-[var(--text-secondary)]">
+              <li><Link href="/docs" className="hover:text-[var(--text-primary)]">Documentation</Link></li>
+              <li><Link href="/login" className="hover:text-[var(--text-primary)]">Sign In</Link></li>
+              <li><Link href="/signup" className="hover:text-[var(--text-primary)]">Create Account</Link></li>
+            </ul>
+          </div>
+
+          <div className="space-y-2">
+            <p className="font-bold text-[var(--text-primary)] uppercase tracking-wider text-[11px]">Legal</p>
+            <ul className="space-y-1.5 text-[var(--text-secondary)]">
+              <li><Link href="/privacy" className="hover:text-[var(--text-primary)]">Privacy Policy</Link></li>
+              <li><Link href="/terms" className="hover:text-[var(--text-primary)]">Terms of Service</Link></li>
+              <li><Link href="/data-deletion" className="hover:text-[var(--text-primary)]">Data Deletion</Link></li>
+            </ul>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
 }

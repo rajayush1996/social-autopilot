@@ -5,14 +5,14 @@
 
 @layer base {
   :root {
-    --bg-main: #090d16;
-    --bg-app: #090d16;
-    --bg-card: #111827;
-    --bg-card-solid: #111827;
-    --bg-input: #1f2937;
-    --text-primary: #ffffff;
+    --bg-main: #09090b;
+    --bg-app: #09090b;
+    --bg-card: #111217;
+    --bg-card-solid: #111217;
+    --bg-input: #181a22;
+    --text-primary: #f8fafc;
     --text-secondary: #94a3b8;
-    --border-color: #1f2937;
+    --border-color: rgba(255, 255, 255, 0.09);
     --brand-accent: #2563eb;
     --brand-cyan: #0ea5e9;
     --accent-glow: rgba(37, 99, 235, 0.12);
@@ -25,7 +25,7 @@
     --bg-card-solid: #ffffff;
     --bg-input: #f1f5f9;
     --text-primary: #0f172a;
-    --text-secondary: #475569;
+    --text-secondary: #64748b;
     --border-color: #e2e8f0;
     --brand-accent: #2563eb;
     --brand-cyan: #0284c7;
@@ -36,17 +36,26 @@
 body {
   background-color: var(--bg-main);
   background-image: 
-    radial-gradient(at 0% 0%, rgba(37, 99, 235, 0.08) 0px, transparent 45%),
-    radial-gradient(at 100% 0%, rgba(14, 165, 233, 0.06) 0px, transparent 45%),
-    radial-gradient(at 50% 100%, rgba(37, 99, 235, 0.04) 0px, transparent 45%);
-  background-attachment: fixed;
+    radial-gradient(at 0% 0%, rgba(37, 99, 235, 0.05) 0px, transparent 45%),
+    radial-gradient(at 100% 0%, rgba(14, 165, 233, 0.04) 0px, transparent 45%);
+  background-attachment: scroll;
   color: var(--text-primary);
   font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   font-size: 0.9375rem; /* 15px Base Font Size for Legibility */
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  transition: background-color 0.25s ease, color 0.25s ease;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+@media (min-width: 768px) {
+  body {
+    background-attachment: fixed;
+  }
+}
+
+.pb-safe {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
 }
 
 .theme-light body, html.light body {
@@ -194,17 +203,11 @@ textarea:disabled,
 .theme-light .bg-slate-900\/70,
 .theme-light .bg-slate-900\/80,
 .theme-light .bg-slate-900\/90,
-.theme-light .bg-slate-950\/90,
-.theme-light .bg-slate-955,
-.theme-light .bg-slate-955\/40,
-.theme-light .bg-slate-955\/60,
-.theme-light .bg-slate-955\/80,
-.theme-light .bg-slate-955\/90,
-.theme-light .bg-slate-955\/95 {
+.theme-light .bg-slate-950\/90 {
   background-color: #ffffff !important;
   color: #0f172a !important;
   border-color: #e2e8f0 !important;
-  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.05);
+  box-shadow: 0 1px 2px 0 rgba(15, 23, 42, 0.04);
 }
 
 /* Text Visibility & Contrast Fixes */
@@ -291,16 +294,30 @@ textarea:disabled,
   box-shadow: 4px 0 15px rgba(0, 0, 0, 0.02);
 }
 
+/* Prevent iOS Safari zoom-in on form inputs (<16px triggers auto-zoom on mobile) */
+input:not([type="checkbox"]):not([type="radio"]),
+textarea,
+select {
+  font-size: 1rem;
+}
+
+@media (min-width: 768px) {
+  input:not([type="checkbox"]):not([type="radio"]),
+  textarea,
+  select {
+    font-size: 0.875rem;
+  }
+}
+
 /* Inputs, Textareas, Selects in Daylight mode */
-.theme-light input:not([type="checkbox"]),
+.theme-light input:not([type="checkbox"]):not([type="radio"]),
 .theme-light textarea,
 .theme-light select {
   background-color: #ffffff !important;
   color: #0f172a !important;
   border-color: #cbd5e1 !important;
-  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05) !important;
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.04) !important;
   color-scheme: light !important;
-  font-size: 0.875rem !important; /* 14px text-sm */
 }
 
 .theme-light input:focus,

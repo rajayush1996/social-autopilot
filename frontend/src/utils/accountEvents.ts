@@ -2,8 +2,15 @@
 
 const CHANNEL_NAME = 'social_account_status_sync';
 
+export const ACCOUNT_EVENT_TYPES = {
+  CONNECTED: 'CONNECTED',
+  DISCONNECTED: 'DISCONNECTED',
+} as const;
+
+export type AccountEventType = (typeof ACCOUNT_EVENT_TYPES)[keyof typeof ACCOUNT_EVENT_TYPES];
+
 export interface AccountEventDetail {
-  type: 'CONNECTED' | 'DISCONNECTED';
+  type: AccountEventType;
   platform?: string;
   timestamp: number;
 }
@@ -18,7 +25,7 @@ class AccountEventService {
   }
 
   // Notify all tabs & components that an account was connected or disconnected
-  public notifyAccountChange(type: 'CONNECTED' | 'DISCONNECTED', platform?: string) {
+  public notifyAccountChange(type: AccountEventType, platform?: string) {
     const detail: AccountEventDetail = { type, platform, timestamp: Date.now() };
 
     // 1. Dispatch local window CustomEvent

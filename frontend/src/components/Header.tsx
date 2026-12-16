@@ -2,28 +2,49 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { Sun, Moon, Sparkles, Plus, Activity } from 'lucide-react';
+import { Sun, Moon, Plus, Menu } from 'lucide-react';
 import { useTheme } from '@/context/ThemeContext';
 import NotificationBell from './NotificationBell';
 import UserProfileDropdown from './UserProfileDropdown';
-import BrandLogo from './BrandLogo';
 
-export function Header({ userName, userRole }: { userName?: string; userRole?: string }) {
+interface HeaderProps {
+  userName?: string;
+  userRole?: string;
+  pageTitle?: string;
+  onOpenMobileMenu?: () => void;
+}
+
+export function Header({ userName, userRole, pageTitle = 'Home', onOpenMobileMenu }: HeaderProps) {
   const { theme, toggleTheme } = useTheme();
 
   return (
-    <header className="sticky top-0 z-40 w-full bg-[var(--bg-card)]/85 backdrop-blur-2xl border-b border-[var(--border-color)] px-6 md:px-10 py-3.5 flex items-center justify-between transition-colors shadow-xs">
-      {/* Left Branding */}
-      <div className="flex items-center gap-4">
-        <BrandLogo href="/" size="md" />
+    <header className="sticky top-0 z-30 w-full h-14 bg-[var(--bg-card)]/90 backdrop-blur-xl border-b border-[var(--border-color)] px-4 sm:px-6 lg:px-8 flex items-center justify-between transition-colors shrink-0">
+      {/* Left: Mobile Drawer Trigger + Active Route Title */}
+      <div className="flex items-center gap-2.5 min-w-0">
+        {onOpenMobileMenu && (
+          <button
+            type="button"
+            onClick={onOpenMobileMenu}
+            aria-label="Open navigation menu"
+            className="lg:hidden h-11 w-11 -ml-1.5 rounded-xl hover:bg-[var(--bg-input)] text-[var(--text-primary)] flex items-center justify-center transition-colors shrink-0"
+          >
+            <Menu className="h-5 w-5" />
+          </button>
+        )}
+
+        <div className="min-w-0">
+          <h2 className="text-sm sm:text-base font-bold text-[var(--text-primary)] tracking-tight truncate">
+            {pageTitle}
+          </h2>
+        </div>
       </div>
 
       {/* Right Action Bar */}
-      <div className="flex items-center gap-3">
-        {/* Quick Post Action CTA */}
+      <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+        {/* Desktop Quick Post CTA (mobile uses center thumb button in bottom bar) */}
         <Link
           href="/composer"
-          className="h-10 px-4 rounded-xl bg-[#2563EB] hover:bg-blue-600 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-md shadow-blue-500/20 transition-all cursor-pointer"
+          className="hidden sm:inline-flex h-9 px-3.5 rounded-xl bg-[#2563EB] hover:bg-blue-600 text-white text-xs font-bold items-center justify-center gap-1.5 shadow-xs transition-all cursor-pointer"
         >
           <Plus className="h-4 w-4" />
           <span>New Post</span>
@@ -38,12 +59,12 @@ export function Header({ userName, userRole }: { userName?: string; userRole?: s
           type="button"
           aria-label="Toggle Light and Dark Theme"
           title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-          className="h-10 w-10 rounded-xl bg-[var(--bg-input)] hover:bg-[#2563EB]/10 border border-[var(--border-color)] hover:border-[#2563EB]/30 text-[var(--text-primary)] transition-all active:scale-95 shadow-xs cursor-pointer flex items-center justify-center"
+          className="h-10 w-10 sm:h-9 sm:w-9 rounded-xl bg-[var(--bg-input)] hover:bg-[#2563EB]/10 border border-[var(--border-color)] text-[var(--text-primary)] transition-all active:scale-95 cursor-pointer flex items-center justify-center"
         >
           {theme === 'dark' ? (
-            <Sun className="h-4.5 w-4.5 text-amber-400" />
+            <Sun className="h-4 w-4 text-amber-400" />
           ) : (
-            <Moon className="h-4.5 w-4.5 text-[#2563EB]" />
+            <Moon className="h-4 w-4 text-[#2563EB]" />
           )}
         </button>
 
