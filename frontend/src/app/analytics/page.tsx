@@ -32,7 +32,6 @@ import {
   Wand2,
   ExternalLink,
   ChevronRight,
-  Database,
   Check
 } from 'lucide-react';
 import ApiService from '@/services/apiService';
@@ -192,11 +191,11 @@ export default function AnalyticsPage() {
       if (report && report.success) {
         setReportData(report);
       } else {
-        toast.showToast('Could not load telemetry from database.', 'error');
+        toast.showToast('Could not load analytics report.', 'error');
       }
 
       if (isManual) {
-        toast.showToast('PostgreSQL real telemetry synchronized!', 'success');
+        toast.showToast('Analytics refreshed', 'success');
       }
     } catch (err: any) {
       console.error('[Analytics] Error loading report:', err);
@@ -261,17 +260,17 @@ export default function AnalyticsPage() {
     return { pathString: d, areaString: area };
   }, [points, graphHeight]);
 
-  // Handle Mouse Hover on Main Chart
-  const handleMouseMove = (e: React.MouseEvent<SVGSVGElement>) => {
+  // Shared scrubber for mouse hover and mobile touch dragging
+  const scrubChartAtClientX = (clientX: number) => {
     if (!svgRef.current || points.length === 0) return;
     const rect = svgRef.current.getBoundingClientRect();
     const scaleX = svgWidth / rect.width;
-    const mouseX = (e.clientX - rect.left) * scaleX;
+    const pointerX = (clientX - rect.left) * scaleX;
 
     let closest = points[0];
-    let minDist = Math.abs(points[0].x - mouseX);
+    let minDist = Math.abs(points[0].x - pointerX);
     for (let i = 1; i < points.length; i++) {
-      const dist = Math.abs(points[i].x - mouseX);
+      const dist = Math.abs(points[i].x - pointerX);
       if (dist < minDist) {
         minDist = dist;
         closest = points[i];
@@ -283,13 +282,23 @@ export default function AnalyticsPage() {
     setHoverY(closest.y);
   };
 
+  const handleMouseMove = (e: React.MouseEvent<SVGSVGElement>) => {
+    scrubChartAtClientX(e.clientX);
+  };
+
+  const handleTouchScrub = (e: React.TouchEvent<SVGSVGElement>) => {
+    if (e.touches.length > 0) {
+      scrubChartAtClientX(e.touches[0].clientX);
+    }
+  };
+
   const handleMouseLeave = () => {
     setHoveredPoint(null);
     setHoverX(null);
     setHoverY(null);
   };
 
-  // CSV Export using real database data
+  // CSV Export using analytics series data
   const handleExportCSV = () => {
     if (!timeSeriesData.length) return;
     const headers = ['Date', 'Impressions', 'EngagementRatePct', 'Interactions', 'NetFollowers', 'PostsPublished'];
@@ -305,11 +314,11 @@ export default function AnalyticsPage() {
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement('a');
     link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `real_db_analytics_${timeRange.toLowerCase()}_${selectedPlatform.toLowerCase()}.csv`);
+    link.setAttribute('download', `analytics_${timeRange.toLowerCase()}_${selectedPlatform.toLowerCase()}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    toast.showToast('Real database CSV report downloaded!', 'success');
+    toast.showToast('CSV report downloaded', 'success');
   };
 
   // Run Virality Diagnostics
@@ -341,43 +350,44 @@ export default function AnalyticsPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[var(--bg-main)] text-[var(--text-primary)] pb-24">
-      {/* Top Breadcrumb & Actions Bar */}
-      <div className="border-b border-[var(--border-color)] bg-[var(--bg-card)]/60 backdrop-blur-md sticky top-0 z-30 px-4 sm:px-8 py-3.5">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
+    <div className="space-y-6 pb-8">
+      {/* Crisp Studio Header & Filter Bar */}
+      <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-4 sm:p-5">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="flex items-start sm:items-center gap-3">
             <Link
               href="/dashboard"
-              className="p-2 rounded-xl bg-[var(--bg-input)] hover:bg-[var(--border-color)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-[var(--bg-input)] hover:bg-[var(--border-color)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors shrink-0"
               title="Return to Dashboard"
+              aria-label="Return to Dashboard"
             >
               <ArrowLeft className="w-5 h-5" />
             </Link>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-xl sm:text-2xl font-black tracking-tight text-[var(--text-primary)] flex items-center gap-2">
-                  <BarChart3 className="w-6 h-6 text-blue-500" />
-                  Growth & Analytics Intelligence
+            <div className="min-w-0">
+              <div className="flex items-center flex-wrap gap-2">
+                <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[var(--text-primary)]">
+                  Analytics
                 </h1>
-                <span className="px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 flex items-center gap-1">
-                  <Database className="w-3 h-3" /> PostgreSQL Live ({reportData?.totalPostsAnalyzed || 0} Dispatches)
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 text-[11px] font-semibold rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                  Live Sync ({reportData?.totalPostsAnalyzed || 0} posts)
                 </span>
               </div>
-              <p className="text-xs text-[var(--text-secondary)] hidden sm:block">
-                100% database-driven performance trajectories, real multi-channel dispatches, and format yield
+              <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+                Performance velocity, channel distribution, and top-performing content
               </p>
             </div>
           </div>
 
           {/* Timeframe Selector & Actions */}
-          <div className="flex items-center gap-2.5 flex-wrap self-end sm:self-auto">
+          <div className="flex items-center gap-2 flex-wrap">
             {/* TimeRange Pill Switcher */}
             <div className="flex items-center bg-[var(--bg-input)] p-1 rounded-xl border border-[var(--border-color)]">
               {(['7D', '30D', '90D', 'YTD'] as TimeRange[]).map((range) => (
                 <button
                   key={range}
                   onClick={() => setTimeRange(range)}
-                  className={`px-3 py-1 text-xs font-bold rounded-lg transition-all ${
+                  className={`min-h-[36px] px-3 py-1 text-xs font-semibold rounded-lg transition-all ${
                     timeRange === range
                       ? 'bg-blue-600 text-white shadow-xs'
                       : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -393,9 +403,9 @@ export default function AnalyticsPage() {
               value={selectedPlatform}
               onChange={(e) => setSelectedPlatform(e.target.value)}
               aria-label="Filter analytics by social platform"
-              className="bg-[var(--bg-input)] border border-[var(--border-color)] text-[var(--text-primary)] text-xs font-bold rounded-xl px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
+              className="min-h-[44px] bg-[var(--bg-input)] border border-[var(--border-color)] text-[var(--text-primary)] text-base md:text-xs font-semibold rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
             >
-              <option value="ALL">All Platforms</option>
+              <option value="ALL">All Channels</option>
               <option value="LINKEDIN">LinkedIn</option>
               <option value="X">X (Twitter)</option>
               <option value="INSTAGRAM">Instagram</option>
@@ -406,8 +416,9 @@ export default function AnalyticsPage() {
             <button
               onClick={() => loadRealAnalytics(true)}
               disabled={refreshing}
-              title="Refresh Live Data from Database"
-              className="p-2 rounded-xl bg-[var(--bg-input)] border border-[var(--border-color)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-all hover:scale-105 active:scale-95"
+              title="Refresh analytics"
+              aria-label="Refresh analytics"
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-[var(--bg-input)] border border-[var(--border-color)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
             >
               <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin text-blue-500' : ''}`} />
             </button>
@@ -415,129 +426,133 @@ export default function AnalyticsPage() {
             {/* CSV Export */}
             <button
               onClick={handleExportCSV}
-              className="flex items-center gap-1.5 bg-[var(--bg-input)] hover:bg-[var(--border-color)] border border-[var(--border-color)] text-[var(--text-primary)] text-xs font-bold px-3 py-1.5 rounded-xl transition-all shadow-xs"
+              className="min-h-[44px] flex items-center gap-1.5 bg-[var(--bg-input)] hover:bg-[var(--border-color)] border border-[var(--border-color)] text-[var(--text-primary)] text-xs font-semibold px-3.5 py-2 rounded-xl transition-colors"
             >
-              <Download className="w-3.5 h-3.5 text-blue-400" />
+              <Download className="w-3.5 h-3.5 text-blue-500" />
               <span>Export CSV</span>
             </button>
           </div>
         </div>
       </div>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-8 pt-6 space-y-6">
+      <div className="space-y-6">
         {/* ========================================================================= */}
-        {/* 1. KEY KPI RIBBON WITH REAL DATABASE TOTALS                               */}
+        {/* 1. KEY KPI RIBBON                                                         */}
         {/* ========================================================================= */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           {/* CARD 1: TOTAL IMPRESSIONS */}
           <div
             onClick={() => setActiveMetric('impressions')}
-            className={`cursor-pointer rounded-2xl p-5 border transition-all relative overflow-hidden ${
+            className={`cursor-pointer rounded-2xl p-4 sm:p-5 border transition-all relative overflow-hidden ${
               activeMetric === 'impressions'
-                ? 'bg-blue-600/10 border-blue-500 shadow-md shadow-blue-500/10 ring-1 ring-blue-500/50'
+                ? 'bg-blue-600/10 border-blue-500 ring-1 ring-blue-500/40'
                 : 'bg-[var(--bg-card)] border-[var(--border-color)] hover:border-blue-500/40'
             }`}
           >
-            <div className="flex items-center justify-between text-xs font-bold text-[var(--text-secondary)]">
-              <span className="flex items-center gap-1.5">
-                <Eye className="w-4 h-4 text-blue-500" /> Total Impressions
+            <div className="flex items-center justify-between gap-2 text-xs font-semibold text-[var(--text-secondary)]">
+              <span className="flex items-center gap-1.5 truncate">
+                <Eye className="w-4 h-4 text-blue-500 shrink-0" />
+                <span className="truncate">Impressions</span>
               </span>
-              <span className="flex items-center text-emerald-400 font-extrabold text-[11px] bg-emerald-500/10 px-2 py-0.5 rounded-full">
-                <ArrowUpRight className="w-3 h-3 mr-0.5" /> {reportData?.summary.growthImp || '+28.4%'}
+              <span className="flex items-center text-emerald-600 dark:text-emerald-400 font-bold text-[11px] bg-emerald-500/10 px-2 py-0.5 rounded-full shrink-0">
+                <ArrowUpRight className="w-3 h-3 mr-0.5" /> {reportData?.summary.growthImp || '0.0%'}
               </span>
             </div>
-            <div className="mt-3 flex items-baseline gap-2">
-              <span className="text-3xl font-black tracking-tight text-[var(--text-primary)]">
+            <div className="mt-2.5 flex items-baseline gap-1.5">
+              <span className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--text-primary)] tabular-nums">
                 {formatMetricVal(reportData?.summary.totalImpressions || 0, 'impressions')}
               </span>
               <span className="text-xs text-[var(--text-secondary)]">reach</span>
             </div>
-            <p className="text-[11px] text-[var(--text-secondary)] mt-1.5 font-medium">
-              Aggregated across {reportData?.totalPostsAnalyzed || 0} real database dispatches
+            <p className="text-[11px] text-[var(--text-secondary)] mt-1.5 font-medium truncate">
+              Across {reportData?.totalPostsAnalyzed || 0} published posts
             </p>
           </div>
 
           {/* CARD 2: AVG ENGAGEMENT RATE */}
           <div
             onClick={() => setActiveMetric('engagementRate')}
-            className={`cursor-pointer rounded-2xl p-5 border transition-all relative overflow-hidden ${
+            className={`cursor-pointer rounded-2xl p-4 sm:p-5 border transition-all relative overflow-hidden ${
               activeMetric === 'engagementRate'
-                ? 'bg-emerald-600/10 border-emerald-500 shadow-md shadow-emerald-500/10 ring-1 ring-emerald-500/50'
+                ? 'bg-emerald-600/10 border-emerald-500 ring-1 ring-emerald-500/40'
                 : 'bg-[var(--bg-card)] border-[var(--border-color)] hover:border-emerald-500/40'
             }`}
           >
-            <div className="flex items-center justify-between text-xs font-bold text-[var(--text-secondary)]">
-              <span className="flex items-center gap-1.5">
-                <TrendingUp className="w-4 h-4 text-emerald-500" /> Avg Engagement Rate
+            <div className="flex items-center justify-between gap-2 text-xs font-semibold text-[var(--text-secondary)]">
+              <span className="flex items-center gap-1.5 truncate">
+                <TrendingUp className="w-4 h-4 text-emerald-500 shrink-0" />
+                <span className="truncate">Engagement Rate</span>
               </span>
-              <span className="flex items-center text-emerald-400 font-extrabold text-[11px] bg-emerald-500/10 px-2 py-0.5 rounded-full">
-                <ArrowUpRight className="w-3 h-3 mr-0.5" /> {reportData?.summary.growthRate || '+1.4%'}
+              <span className="flex items-center text-emerald-600 dark:text-emerald-400 font-bold text-[11px] bg-emerald-500/10 px-2 py-0.5 rounded-full shrink-0">
+                <ArrowUpRight className="w-3 h-3 mr-0.5" /> {reportData?.summary.growthRate || '0.0%'}
               </span>
             </div>
-            <div className="mt-3 flex items-baseline gap-2">
-              <span className="text-3xl font-black tracking-tight text-[var(--text-primary)]">
+            <div className="mt-2.5 flex items-baseline gap-1.5">
+              <span className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--text-primary)] tabular-nums">
                 {reportData?.summary.avgEngagementRate || '0.0'}%
               </span>
-              <span className="text-xs text-emerald-400 font-bold">real audience resonance</span>
+              <span className="text-xs text-emerald-600 dark:text-emerald-400 font-semibold hidden sm:inline">avg rate</span>
             </div>
-            <p className="text-[11px] text-[var(--text-secondary)] mt-1.5 font-medium">
-              Calculated from authentic post interactions & comments
+            <p className="text-[11px] text-[var(--text-secondary)] mt-1.5 font-medium truncate">
+              Interactions relative to reach
             </p>
           </div>
 
           {/* CARD 3: TOTAL INTERACTIONS */}
           <div
             onClick={() => setActiveMetric('interactions')}
-            className={`cursor-pointer rounded-2xl p-5 border transition-all relative overflow-hidden ${
+            className={`cursor-pointer rounded-2xl p-4 sm:p-5 border transition-all relative overflow-hidden ${
               activeMetric === 'interactions'
-                ? 'bg-purple-600/10 border-purple-500 shadow-md shadow-purple-500/10 ring-1 ring-purple-500/50'
+                ? 'bg-purple-600/10 border-purple-500 ring-1 ring-purple-500/40'
                 : 'bg-[var(--bg-card)] border-[var(--border-color)] hover:border-purple-500/40'
             }`}
           >
-            <div className="flex items-center justify-between text-xs font-bold text-[var(--text-secondary)]">
-              <span className="flex items-center gap-1.5">
-                <ThumbsUp className="w-4 h-4 text-purple-500" /> Total Engagements
+            <div className="flex items-center justify-between gap-2 text-xs font-semibold text-[var(--text-secondary)]">
+              <span className="flex items-center gap-1.5 truncate">
+                <ThumbsUp className="w-4 h-4 text-purple-500 shrink-0" />
+                <span className="truncate">Engagements</span>
               </span>
-              <span className="flex items-center text-emerald-400 font-extrabold text-[11px] bg-emerald-500/10 px-2 py-0.5 rounded-full">
-                <ArrowUpRight className="w-3 h-3 mr-0.5" /> {reportData?.summary.growthEng || '+34.1%'}
+              <span className="flex items-center text-emerald-600 dark:text-emerald-400 font-bold text-[11px] bg-emerald-500/10 px-2 py-0.5 rounded-full shrink-0">
+                <ArrowUpRight className="w-3 h-3 mr-0.5" /> {reportData?.summary.growthEng || '0.0%'}
               </span>
             </div>
-            <div className="mt-3 flex items-baseline gap-2">
-              <span className="text-3xl font-black tracking-tight text-[var(--text-primary)]">
+            <div className="mt-2.5 flex items-baseline gap-1.5">
+              <span className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--text-primary)] tabular-nums">
                 {formatMetricVal(reportData?.summary.totalEngagements || 0, 'interactions')}
               </span>
               <span className="text-xs text-[var(--text-secondary)]">actions</span>
             </div>
-            <p className="text-[11px] text-[var(--text-secondary)] mt-1.5 font-medium">
-              Likes, comments, shares, and link saves logged
+            <p className="text-[11px] text-[var(--text-secondary)] mt-1.5 font-medium truncate">
+              Likes, comments, shares & saves
             </p>
           </div>
 
           {/* CARD 4: AUDIENCE NET GROWTH */}
           <div
             onClick={() => setActiveMetric('followers')}
-            className={`cursor-pointer rounded-2xl p-5 border transition-all relative overflow-hidden ${
+            className={`cursor-pointer rounded-2xl p-4 sm:p-5 border transition-all relative overflow-hidden ${
               activeMetric === 'followers'
-                ? 'bg-amber-600/10 border-amber-500 shadow-md shadow-amber-500/10 ring-1 ring-amber-500/50'
+                ? 'bg-amber-600/10 border-amber-500 ring-1 ring-amber-500/40'
                 : 'bg-[var(--bg-card)] border-[var(--border-color)] hover:border-amber-500/40'
             }`}
           >
-            <div className="flex items-center justify-between text-xs font-bold text-[var(--text-secondary)]">
-              <span className="flex items-center gap-1.5">
-                <Users className="w-4 h-4 text-amber-500" /> Net Audience Growth
+            <div className="flex items-center justify-between gap-2 text-xs font-semibold text-[var(--text-secondary)]">
+              <span className="flex items-center gap-1.5 truncate">
+                <Users className="w-4 h-4 text-amber-500 shrink-0" />
+                <span className="truncate">Follower Growth</span>
               </span>
-              <span className="flex items-center text-emerald-400 font-extrabold text-[11px] bg-emerald-500/10 px-2 py-0.5 rounded-full">
-                <ArrowUpRight className="w-3 h-3 mr-0.5" /> {reportData?.summary.growthFollowers || '+19.6%'}
+              <span className="flex items-center text-emerald-600 dark:text-emerald-400 font-bold text-[11px] bg-emerald-500/10 px-2 py-0.5 rounded-full shrink-0">
+                <ArrowUpRight className="w-3 h-3 mr-0.5" /> {reportData?.summary.growthFollowers || '0.0%'}
               </span>
             </div>
-            <div className="mt-3 flex items-baseline gap-2">
-              <span className="text-3xl font-black tracking-tight text-[var(--text-primary)]">
+            <div className="mt-2.5 flex items-baseline gap-1.5">
+              <span className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--text-primary)] tabular-nums">
                 +{formatMetricVal(reportData?.summary.totalNewFollowers || 0, 'followers')}
               </span>
-              <span className="text-xs text-[var(--text-secondary)]">new followers</span>
+              <span className="text-xs text-[var(--text-secondary)] hidden sm:inline">followers</span>
             </div>
-            <p className="text-[11px] text-[var(--text-secondary)] mt-1.5 font-medium">
-              Attributed community members acquired in {timeRange}
+            <p className="text-[11px] text-[var(--text-secondary)] mt-1.5 font-medium truncate">
+              Net growth in {timeRange}
             </p>
           </div>
         </div>
@@ -601,9 +616,11 @@ export default function AnalyticsPage() {
               <svg
                 ref={svgRef}
                 viewBox={`0 0 ${svgWidth} ${svgHeight}`}
-                className="w-full h-auto overflow-visible cursor-crosshair"
+                className="w-full h-auto overflow-visible cursor-crosshair touch-none"
                 onMouseMove={handleMouseMove}
                 onMouseLeave={handleMouseLeave}
+                onTouchStart={handleTouchScrub}
+                onTouchMove={handleTouchScrub}
               >
                 <defs>
                   <linearGradient id="realAreaGradient" x1="0" y1="0" x2="0" y2="1">
@@ -803,11 +820,11 @@ export default function AnalyticsPage() {
             <div>
               <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-5 border-b border-[var(--border-color)]">
                 <div>
-                  <span className="text-xs font-black uppercase tracking-widest text-indigo-400 flex items-center gap-1.5">
-                    <BarChart3 className="w-4 h-4" /> Multi-Channel Matrix
+                  <span className="text-xs font-bold uppercase tracking-widest text-indigo-500 flex items-center gap-1.5">
+                    <BarChart3 className="w-4 h-4" /> Channels
                   </span>
-                  <h3 className="text-lg font-black text-[var(--text-primary)] mt-1">
-                    Real Platform Dispatch Share & Reach
+                  <h3 className="text-lg font-bold text-[var(--text-primary)] mt-1">
+                    Channel Share & Reach
                   </h3>
                 </div>
 
@@ -901,26 +918,26 @@ export default function AnalyticsPage() {
             </div>
 
             <div className="pt-5 mt-6 border-t border-[var(--border-color)] flex items-center justify-between text-xs text-[var(--text-secondary)] font-medium">
-              <span>Primary growth engine in database: <strong>LinkedIn ({reportData?.platformComparison?.find(p => p.platform === 'LINKEDIN')?.share || 69}% share)</strong></span>
-              <Link href="/accounts" className="text-blue-400 hover:underline font-bold flex items-center gap-1">
-                Manage Accounts <ChevronRight className="w-3 h-3" />
+              <span>Primary channel: <strong>LinkedIn ({reportData?.platformComparison?.find(p => p.platform === 'LINKEDIN')?.share || 0}% share)</strong></span>
+              <Link href="/accounts" className="text-blue-500 hover:underline font-semibold flex items-center gap-1">
+                Manage Channels <ChevronRight className="w-3 h-3" />
               </Link>
             </div>
           </div>
 
-          {/* RIGHT: REAL CONTENT FORMAT ROI DONUT CHART (5 cols) */}
-          <div className="lg:col-span-5 bg-[var(--bg-card)] border border-[var(--border-color)] rounded-3xl p-5 sm:p-7 shadow-xs flex flex-col justify-between">
+          {/* RIGHT: CONTENT FORMAT MIX DONUT CHART (5 cols) */}
+          <div className="lg:col-span-5 bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-5 sm:p-6 shadow-xs flex flex-col justify-between">
             <div>
               <div className="pb-5 border-b border-[var(--border-color)]">
-                <span className="text-xs font-black uppercase tracking-widest text-emerald-400 flex items-center gap-1.5">
-                  <PieChartIcon className="w-4 h-4" /> Real Media Mix
+                <span className="text-xs font-bold uppercase tracking-widest text-emerald-500 flex items-center gap-1.5">
+                  <PieChartIcon className="w-4 h-4" /> Media Mix
                 </span>
-                <h3 className="text-lg font-black text-[var(--text-primary)] mt-1">
-                  Format Share from Database
+                <h3 className="text-lg font-bold text-[var(--text-primary)] mt-1">
+                  Format Breakdown
                 </h3>
               </div>
 
-              {/* Real Donut Graphic Representation */}
+              {/* Donut Graphic Representation */}
               <div className="flex flex-col sm:flex-row items-center justify-center gap-6 mt-6">
                 <div className="relative w-44 h-44 flex items-center justify-center">
                   <svg viewBox="0 0 100 100" className="w-full h-full -rotate-90">
@@ -945,6 +962,7 @@ export default function AnalyticsPage() {
                             strokeDasharray={strokeDash}
                             strokeDashoffset={strokeDashOffset}
                             className="transition-all duration-300 cursor-pointer"
+                            onClick={() => setActiveDonutIndex(activeDonutIndex === idx ? null : idx)}
                             onMouseEnter={() => setActiveDonutIndex(idx)}
                             onMouseLeave={() => setActiveDonutIndex(null)}
                           />
@@ -954,12 +972,12 @@ export default function AnalyticsPage() {
                   </svg>
                   {/* Center Text inside Donut */}
                   <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
-                    <span className="text-2xl font-black text-[var(--text-primary)]">
+                    <span className="text-2xl font-bold text-[var(--text-primary)] tabular-nums">
                       {activeDonutIndex !== null
                         ? `${reportData?.formatBreakdown[activeDonutIndex]?.share || 0}%`
-                        : `${reportData?.formatBreakdown?.[3]?.share || 57}%`}
+                        : `${reportData?.formatBreakdown?.[3]?.share || 0}%`}
                     </span>
-                    <span className="text-[10px] uppercase font-extrabold text-[var(--text-secondary)]">
+                    <span className="text-[10px] uppercase font-bold text-[var(--text-secondary)]">
                       {activeDonutIndex !== null
                         ? reportData?.formatBreakdown[activeDonutIndex]?.name.split(' ')[0]
                         : 'Top: Text'}
@@ -967,11 +985,12 @@ export default function AnalyticsPage() {
                   </div>
                 </div>
 
-                {/* Legend & Real Counts */}
-                <div className="space-y-2.5 w-full">
+                {/* Legend & Counts */}
+                <div className="space-y-2 w-full">
                   {(reportData?.formatBreakdown || []).map((item, idx) => (
                     <div
                       key={idx}
+                      onClick={() => setActiveDonutIndex(activeDonutIndex === idx ? null : idx)}
                       onMouseEnter={() => setActiveDonutIndex(idx)}
                       onMouseLeave={() => setActiveDonutIndex(null)}
                       className={`p-2 rounded-xl transition-all border flex items-center justify-between text-xs cursor-pointer ${
@@ -1113,33 +1132,91 @@ export default function AnalyticsPage() {
         </div>
 
         {/* ========================================================================= */}
-        {/* 5. TOP PERFORMING POSTS FROM REAL DATABASE                                */}
+        {/* 5. TOP PERFORMING POSTS                                                   */}
         {/* ========================================================================= */}
-        <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-3xl p-5 sm:p-7 shadow-xs">
+        <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-5 sm:p-6 shadow-xs">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-5 border-b border-[var(--border-color)]">
             <div>
-              <span className="text-xs font-black uppercase tracking-widest text-emerald-400 flex items-center gap-1.5">
-                <Flame className="w-4 h-4" /> Authentic Database Leaderboard
+              <span className="text-xs font-bold uppercase tracking-widest text-emerald-500 flex items-center gap-1.5">
+                <Flame className="w-4 h-4" /> Leaderboard
               </span>
-              <h3 className="text-lg font-black text-[var(--text-primary)] mt-1">
-                Real Published Posts Ranking
+              <h3 className="text-lg font-bold text-[var(--text-primary)] mt-1">
+                Top Published Posts
               </h3>
             </div>
             <Link
               href="/posts"
-              className="text-xs font-bold text-blue-400 hover:underline flex items-center gap-1"
+              className="text-xs font-semibold text-blue-500 hover:underline flex items-center gap-1"
             >
-              View Full Post Registry <ChevronRight className="w-3.5 h-3.5" />
+              View All Posts <ChevronRight className="w-3.5 h-3.5" />
             </Link>
           </div>
 
-          <div className="overflow-x-auto mt-4">
+          {/* Mobile Stacked Cards (<md) */}
+          <div className="md:hidden space-y-3 mt-4">
+            {(reportData?.topPosts || []).length > 0 ? (
+              reportData?.topPosts.map((post) => (
+                <div
+                  key={post.id}
+                  className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-input)]/40 p-4 space-y-3"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="text-sm font-semibold text-[var(--text-primary)] line-clamp-2">
+                      {post.title}
+                    </p>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 shrink-0">
+                      {post.badge}
+                    </span>
+                  </div>
+                  <div className="flex items-center flex-wrap gap-1.5">
+                    {post.platforms.map((p) => (
+                      <span
+                        key={p}
+                        className="px-1.5 py-0.5 rounded text-[10px] font-bold text-white"
+                        style={{ backgroundColor: PLATFORM_COLORS[p] || '#2563EB' }}
+                      >
+                        {p}
+                      </span>
+                    ))}
+                    <span className="text-[11px] text-[var(--text-secondary)] font-mono ml-auto">
+                      {post.formattedDate}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between pt-2 border-t border-[var(--border-color)]">
+                    <div className="flex items-center gap-4 text-xs">
+                      <div>
+                        <span className="text-[var(--text-secondary)]">Reach: </span>
+                        <span className="font-mono font-bold text-[var(--text-primary)]">{post.reach}</span>
+                      </div>
+                      <div>
+                        <span className="text-[var(--text-secondary)]">Score: </span>
+                        <span className="font-mono font-bold text-emerald-500">{post.viralityScore}/100</span>
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => router.push(`/composer?repurpose=${post.id}`)}
+                      className="min-h-[44px] px-3.5 py-2 rounded-xl bg-blue-600/10 hover:bg-blue-600 text-blue-500 hover:text-white font-semibold text-xs transition-colors"
+                    >
+                      Repurpose
+                    </button>
+                  </div>
+                </div>
+              ))
+            ) : (
+              <div className="py-8 text-center text-xs text-[var(--text-secondary)]">
+                No published posts yet.
+              </div>
+            )}
+          </div>
+
+          {/* Desktop Table (>=md) */}
+          <div className="hidden md:block overflow-x-auto mt-4">
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-[var(--border-color)] text-[var(--text-secondary)] uppercase text-[10px] tracking-wider">
                   <th className="py-3 px-3">Post Snippet</th>
-                  <th className="py-3 px-3">Target Channels</th>
-                  <th className="py-3 px-3">Published Date</th>
+                  <th className="py-3 px-3">Channels</th>
+                  <th className="py-3 px-3">Published</th>
                   <th className="py-3 px-3 text-right">Reach</th>
                   <th className="py-3 px-3 text-right">Virality Score</th>
                   <th className="py-3 px-3 text-center">Status</th>
@@ -1150,7 +1227,7 @@ export default function AnalyticsPage() {
                 {(reportData?.topPosts || []).length > 0 ? (
                   reportData?.topPosts.map((post) => (
                     <tr key={post.id} className="hover:bg-[var(--bg-input)]/40 transition-colors">
-                      <td className="py-3.5 px-3 max-w-sm truncate font-bold text-[var(--text-primary)]">
+                      <td className="py-3.5 px-3 max-w-sm truncate font-semibold text-[var(--text-primary)]">
                         {post.title}
                       </td>
                       <td className="py-3.5 px-3">
@@ -1172,11 +1249,11 @@ export default function AnalyticsPage() {
                       <td className="py-3.5 px-3 text-right font-mono font-bold text-[var(--text-primary)]">
                         {post.reach}
                       </td>
-                      <td className="py-3.5 px-3 text-right font-mono font-bold text-emerald-400">
+                      <td className="py-3.5 px-3 text-right font-mono font-bold text-emerald-500">
                         {post.viralityScore}/100
                       </td>
                       <td className="py-3.5 px-3 text-center">
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
                           {post.badge}
                         </span>
                       </td>
@@ -1185,7 +1262,7 @@ export default function AnalyticsPage() {
                           onClick={() => {
                             router.push(`/composer?repurpose=${post.id}`);
                           }}
-                          className="px-2.5 py-1 rounded-lg bg-blue-600/10 hover:bg-blue-600 text-blue-400 hover:text-white font-bold text-[11px] transition-all"
+                          className="px-2.5 py-1.5 rounded-lg bg-blue-600/10 hover:bg-blue-600 text-blue-500 hover:text-white font-semibold text-[11px] transition-colors"
                         >
                           Repurpose
                         </button>
@@ -1195,7 +1272,7 @@ export default function AnalyticsPage() {
                 ) : (
                   <tr>
                     <td colSpan={7} className="py-8 text-center text-[var(--text-secondary)]">
-                      No published posts found in database yet.
+                      No published posts yet.
                     </td>
                   </tr>
                 )}
@@ -1239,7 +1316,7 @@ export default function AnalyticsPage() {
                     value={diagnoseText}
                     onChange={(e) => setDiagnoseText(e.target.value)}
                     placeholder="Paste draft post text here to evaluate opening hook, sentence cadence, and predicted virality score..."
-                    className="w-full bg-[var(--bg-input)] border border-[var(--border-color)] rounded-2xl p-3.5 text-xs text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full bg-[var(--bg-input)] border border-[var(--border-color)] rounded-2xl p-3.5 text-base md:text-xs text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
                 </div>
                 <div className="sm:col-span-1 flex flex-col justify-between gap-2">
@@ -1247,7 +1324,7 @@ export default function AnalyticsPage() {
                     value={diagnosePlatform}
                     onChange={(e) => setDiagnosePlatform(e.target.value)}
                     aria-label="Select platform for virality diagnosis"
-                    className="w-full bg-[var(--bg-input)] border border-[var(--border-color)] text-xs font-bold rounded-xl p-2.5 text-[var(--text-primary)]"
+                    className="min-h-[44px] w-full bg-[var(--bg-input)] border border-[var(--border-color)] text-base md:text-xs font-semibold rounded-xl p-2.5 text-[var(--text-primary)]"
                   >
                     <option value="LINKEDIN">LinkedIn</option>
                     <option value="X">X (Twitter)</option>
@@ -1257,7 +1334,7 @@ export default function AnalyticsPage() {
                   <button
                     onClick={handleDiagnose}
                     disabled={isDiagnosing}
-                    className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-all shadow-xs"
+                    className="min-h-[44px] w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition-all shadow-xs"
                   >
                     {isDiagnosing ? (
                       <>
