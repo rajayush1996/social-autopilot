@@ -1,29 +1,32 @@
 'use client';
 
 import React, { useEffect, useState, useRef, useCallback } from 'react';
-import { 
-  Link2, 
+import { createPortal } from 'react-dom';
+import {
   ExternalLink,
-  Unlink, 
-  CheckCircle2, 
-  AlertCircle,
-  Sparkles,
+  Unlink,
   Building2,
   User,
-  Plus
+  Plus,
+  RefreshCw,
+  ChevronDown,
+  ChevronUp,
+  ShieldAlert,
+  X,
 } from 'lucide-react';
 import ApiService from '@/services/apiService';
 import CONFIG from '@/config';
 import { SocialAccount } from '@/lib/api';
 import { useToast } from '@/context/ToastContext';
-import { formatDate } from '@/utils/date';
-
 import LoadingScreen from '@/components/LoadingScreen';
+import accountEvents, { ACCOUNT_EVENT_TYPES } from '@/utils/accountEvents';
+import socketClient from '@/utils/socket';
+import { STORAGE_KEYS } from '@/config/constants';
+import { DEFAULT_ALLOWED_PLATFORMS } from '@/constants/platforms';
 
-// Custom Instagram icon component
 function InstagramIcon(props: React.SVGProps<SVGSVGElement>) {
   return (
-    <svg viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" strokeWidth="2.5" fill="none" strokeLinecap="round" strokeLinejoin="round" {...props}>
+    <svg viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" strokeWidth="2.2" fill="none" strokeLinecap="round" strokeLinejoin="round" {...props}>
       <rect x="2" y="2" width="20" height="20" rx="5" ry="5" />
       <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
       <line x1="17.5" y1="6.5" x2="17.51" y2="6.5" />
@@ -39,7 +42,6 @@ function FacebookIcon(props: React.SVGProps<SVGSVGElement>) {
   );
 }
 
-// Custom Linkedin icon component
 function LinkedinIcon(props: React.SVGProps<SVGSVGElement>) {
   return (
     <svg viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" {...props}>
@@ -50,26 +52,108 @@ function LinkedinIcon(props: React.SVGProps<SVGSVGElement>) {
   );
 }
 
-// Custom X (Twitter) icon component
 function XIcon(props: React.SVGProps<SVGSVGElement>) {
   return (
-    <svg viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" strokeWidth="2.5" fill="none" strokeLinecap="round" strokeLinejoin="round" {...props}>
+    <svg viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" strokeWidth="2.2" fill="none" strokeLinecap="round" strokeLinejoin="round" {...props}>
       <path d="M4 4l11.733 16h4.267l-11.733 -16z" />
       <path d="M4 20l6.768 -6.768m2.46 -2.46l6.772 -6.772" />
     </svg>
   );
 }
 
-import accountEvents, { ACCOUNT_EVENT_TYPES } from '@/utils/accountEvents';
-import socketClient from '@/utils/socket';
-import { STORAGE_KEYS } from '@/config/constants';
-import { SOCIAL_PLATFORMS, DEFAULT_ALLOWED_PLATFORMS, PlatformKey } from '@/constants/platforms';
+function getTokenHealth(account: SocialAccount): {
+  label: string;
+  tone: 'healthy' | 'warning' | 'danger';
+  dotClass: string;
+  textClass: string;
+} {
+  if (account.isActive === false) {
+    return {
+      label: 'Disconnected · Reconnect required',
+      tone: 'danger',
+      dotClass: 'bg-rose-500',
+      textClass: 'text-rose-600 dark:text-rose-400',
+    };
+  }
+  if (!account.expiresAt) {
+    return {
+      label: 'Healthy · Active',
+      tone: 'healthy',
+      dotClass: 'bg-emerald-500',
+      textClass: 'text-emerald-600 dark:text-emerald-400',
+    };
+  }
+  const msLeft = new Date(account.expiresAt).getTime() - Date.now();
+  if (msLeft <= 0) {
+    return {
+      label: 'Token expired · Reconnect',
+      tone: 'danger',
+      dotClass: 'bg-rose-500',
+      textClass: 'text-rose-600 dark:text-rose-400',
+    };
+  }
+  const hoursLeft = Math.floor(msLeft / (1000 * 60 * 60));
+  const daysLeft = Math.floor(hoursLeft / 24);
+  if (daysLeft <= 7) {
+    const countdown = daysLeft >= 1 ? `${daysLeft}d left` : `${Math.max(1, hoursLeft)}h left`;
+    return {
+      label: `Expiring soon · ${countdown}`,
+      tone: 'warning',
+      dotClass: 'bg-amber-500',
+      textClass: 'text-amber-600 dark:text-amber-400',
+    };
+  }
+  return {
+    label: `Healthy · ${daysLeft}d left`,
+    tone: 'healthy',
+    dotClass: 'bg-emerald-500',
+    textClass: 'text-emerald-600 dark:text-emerald-400',
+  };
+}
+
+const PLATFORMS = [
+  {
+    id: 'LINKEDIN' as const,
+    name: 'LinkedIn',
+    icon: LinkedinIcon,
+    badgeBg: 'bg-[#0A66C2]/10 text-[#0A66C2] dark:text-[#60A5FA]',
+    desc: 'Publish posts, carousels, and first comments to your LinkedIn profile or company pages.',
+  },
+  {
+    id: 'INSTAGRAM' as const,
+    name: 'Instagram',
+    icon: InstagramIcon,
+    badgeBg: 'bg-[#E1306C]/10 text-[#E1306C]',
+    desc: 'Publish feed photos, carousels, and Reels to connected business or creator accounts.',
+  },
+  {
+    id: 'X' as const,
+    name: 'X (Twitter)',
+    icon: XIcon,
+    badgeBg: 'bg-slate-500/10 text-[var(--text-primary)]',
+    desc: 'Post concise updates, threads, and media under 280-character feed limits.',
+  },
+  {
+    id: 'FACEBOOK' as const,
+    name: 'Facebook Page',
+    icon: FacebookIcon,
+    badgeBg: 'bg-[#1877F2]/10 text-[#1877F2] dark:text-[#60A5FA]',
+    desc: 'Share updates, photos, and videos directly to managed Facebook Business Pages.',
+  },
+];
 
 export default function SocialAccountsPage() {
   const [accounts, setAccounts] = useState<SocialAccount[]>([]);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [simulateMode, setSimulateMode] = useState(false);
+  const [showDeveloperDrawer, setShowDeveloperDrawer] = useState(false);
+  const [pendingDisconnect, setPendingDisconnect] = useState<{
+    accountId: string;
+    username: string;
+    platformName: string;
+  } | null>(null);
+  const [portalMounted, setPortalMounted] = useState(false);
   const [allowedPlatforms, setAllowedPlatforms] = useState<string[]>([...DEFAULT_ALLOWED_PLATFORMS]);
   const [platformStatus, setPlatformStatus] = useState<Record<string, 'ENABLED' | 'COMING_SOON' | 'DISABLED'>>({
     INSTAGRAM: 'ENABLED',
@@ -79,8 +163,11 @@ export default function SocialAccountsPage() {
     X: 'COMING_SOON',
   });
   const toast = useToast();
-
   const isFetchingRef = useRef(false);
+
+  useEffect(() => {
+    setPortalMounted(true);
+  }, []);
 
   const fetchAccounts = useCallback(async () => {
     if (isFetchingRef.current) return;
@@ -137,18 +224,17 @@ export default function SocialAccountsPage() {
         setLoading(false);
       }
 
-      // Check for callback parameters when returning from real OAuth provider redirect
       if (typeof window !== 'undefined') {
         const params = new URLSearchParams(window.location.search);
         const connected = params.get('connected');
         const error = params.get('error');
 
         if (connected) {
-          toast.success(`Successfully connected your real ${connected} profile!`);
+          toast.success(`Connected your ${connected} account.`);
           accountEvents.notifyAccountChange(ACCOUNT_EVENT_TYPES.CONNECTED, connected.toUpperCase());
           window.history.replaceState({}, document.title, window.location.pathname);
         } else if (error) {
-          toast.error(`OAuth Connection Error: ${decodeURIComponent(error)}`);
+          toast.error(`Connection error: ${decodeURIComponent(error)}`);
           window.history.replaceState({}, document.title, window.location.pathname);
         }
       }
@@ -156,7 +242,6 @@ export default function SocialAccountsPage() {
 
     initPageData();
 
-    // Real-time socket, cross-tab, focus, and interval polling so expired tokens immediately update UI
     window.addEventListener('focus', fetchAccounts);
     const unsubscribeSocket = socketClient.onAccountStatusChange(() => {
       fetchAccounts();
@@ -174,33 +259,27 @@ export default function SocialAccountsPage() {
     };
   }, [fetchAccounts]);
 
-  const handleConnect = async (platform: 'INSTAGRAM' | 'LINKEDIN' | 'X' | 'FACEBOOK', accountType: 'PERSONAL' | 'ORGANIZATION' = 'PERSONAL') => {
+  const handleConnect = async (
+    platform: 'INSTAGRAM' | 'LINKEDIN' | 'X' | 'FACEBOOK',
+    accountType: 'PERSONAL' | 'ORGANIZATION' = 'PERSONAL'
+  ) => {
     const actionKey = `${platform}_${accountType}`;
     setActionLoading(actionKey);
 
     if (simulateMode) {
       try {
         let username = `mock_${platform.toLowerCase()}_creator`;
-
         if (platform === 'LINKEDIN') {
-          if (accountType === 'ORGANIZATION') {
-            username = 'Avenar (Company Page)';
-          } else {
-            username = 'Ayush Raj (Personal Profile)';
-          }
+          username = accountType === 'ORGANIZATION' ? 'Avenar (Company Page)' : 'Ayush Raj (Personal Profile)';
         }
 
-        await ApiService.connectMockAccount(
-          platform,
-          username,
-          accountType
-        );
-        toast.success(`Linked mock ${platform} ${accountType === 'ORGANIZATION' ? 'Company Page' : 'account'} (Sandbox Mode).`);
+        await ApiService.connectMockAccount(platform, username, accountType);
+        toast.success(`Linked sandbox ${platform} ${accountType === 'ORGANIZATION' ? 'Company Page' : 'account'}.`);
         accountEvents.notifyAccountChange(ACCOUNT_EVENT_TYPES.CONNECTED, platform);
         fetchAccounts();
       } catch (mockErr) {
         console.error('Mock connect failed:', mockErr);
-        toast.error('Failed to connect mock account.');
+        toast.error('Failed to connect sandbox account.');
       } finally {
         setActionLoading(null);
       }
@@ -208,28 +287,29 @@ export default function SocialAccountsPage() {
     }
 
     try {
-      // Get OAuth redirect link using ApiService with target accountType
       const authUrl = await ApiService.getOAuthUrl(platform, accountType);
-
       if (authUrl) {
         window.location.href = authUrl;
       } else {
-        toast.error('Failed to generate OAuth URL.');
+        toast.error('Failed to generate authorization URL.');
       }
     } catch (err: any) {
       console.error('OAuth URL Generation Error:', err);
-      toast.error(err.response?.data?.message || 'Failed to initiate OAuth redirection.');
+      toast.error(err.response?.data?.message || 'Failed to start account connection.');
     } finally {
       setActionLoading(null);
     }
   };
 
-  const handleDisconnect = async (accountId: string, platform: string) => {
+  const confirmDisconnect = async () => {
+    if (!pendingDisconnect) return;
+    const { accountId, platformName } = pendingDisconnect;
     setActionLoading(accountId);
     try {
       await ApiService.disconnectAccount(accountId);
-      toast.success(`Disconnected ${platform} account successfully.`);
-      accountEvents.notifyAccountChange(ACCOUNT_EVENT_TYPES.DISCONNECTED, platform.toUpperCase());
+      toast.success(`Disconnected ${platformName} account.`);
+      accountEvents.notifyAccountChange(ACCOUNT_EVENT_TYPES.DISCONNECTED, platformName.toUpperCase());
+      setPendingDisconnect(null);
       fetchAccounts();
     } catch (err) {
       console.error('Disconnect Error:', err);
@@ -241,371 +321,389 @@ export default function SocialAccountsPage() {
 
   if (loading) {
     return (
-      <LoadingScreen 
-        message="Querying active OAuth profiles..." 
-        subMessage="Syncing connected social channels and token health"
+      <LoadingScreen
+        message="Checking connected channels..."
+        subMessage="Syncing accounts and token health"
       />
     );
   }
 
-  // Helper selectors
-  const findAccount = (platform: string) => 
-    accounts.find(acc => acc.platform?.toUpperCase() === platform?.toUpperCase());
-
-  const platforms = [
-    {
-      id: 'INSTAGRAM' as const,
-      name: 'Instagram',
-      icon: InstagramIcon,
-      color: 'from-pink-600 to-rose-500 shadow-rose-900/20',
-      textColor: 'text-pink-400 border-pink-500/20 bg-pink-500/10',
-      desc: 'Publish pictures and high-performing Reels directly to business accounts via Graph API.',
-    },
-    {
-      id: 'LINKEDIN' as const,
-      name: 'LinkedIn',
-      icon: LinkedinIcon,
-      color: 'from-blue-600 to-indigo-500 shadow-blue-900/20',
-      textColor: 'text-blue-400 border-blue-500/20 bg-blue-500/10',
-      desc: 'Build professional thought leadership and corporate presence with structured media posts.',
-    },
-    {
-      id: 'X' as const,
-      name: 'X (formerly Twitter)',
-      icon: XIcon,
-      color: 'from-slate-800 to-slate-900 shadow-slate-900/40',
-      textColor: 'text-slate-400 border-slate-700 bg-slate-800/50',
-      desc: 'Broadcast real-time concise thoughts, trends, and hashtags under 280-character guidelines.',
-    },
-    {
-      id: 'FACEBOOK' as const,
-      name: 'Facebook Page',
-      icon: FacebookIcon,
-      color: 'from-blue-600 to-blue-800 shadow-blue-900/30',
-      textColor: 'text-blue-400 border-blue-500/20 bg-blue-500/10',
-      desc: 'Publish posts, photos, and video updates directly to your managed Facebook Business Pages.',
-    },
-  ];
-
   const isSandboxEnabled = process.env.NEXT_PUBLIC_ENABLE_SANDBOX === 'true';
 
+  const visiblePlatforms = PLATFORMS.filter((plt) => platformStatus[plt.id] !== 'DISABLED');
+  const livePlatforms = visiblePlatforms.filter((plt) => (platformStatus[plt.id] || 'COMING_SOON') === 'ENABLED');
+  const comingSoonPlatforms = visiblePlatforms.filter((plt) => (platformStatus[plt.id] || 'COMING_SOON') !== 'ENABLED');
+
   return (
-    <div className="space-y-6 sm:space-y-8 pb-12 animate-fadeIn w-full max-w-full 2xl:max-w-[1600px] mx-auto">
-      {/* Page Header with Real-time Socket & Sandbox Indicator */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-6 pb-6 border-b border-[var(--border-color)]">
+    <div className="space-y-6 pb-8 animate-fadeIn w-full max-w-4xl mx-auto">
+      {/* Crisp Studio Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[var(--border-color)]">
         <div>
-          <h1 className="text-3xl font-extrabold text-[var(--text-primary)] tracking-tight">
-            Social Platforms Connection
+          <h1 className="text-xl sm:text-2xl font-extrabold text-[var(--text-primary)] tracking-tight">
+            Channels
           </h1>
-          <p className="text-[var(--text-secondary)] mt-1 text-sm font-medium">
-            Link and manage your credentials for Instagram, Facebook Pages, LinkedIn, and X/Twitter.
+          <p className="text-[var(--text-secondary)] mt-0.5 text-xs sm:text-sm font-medium">
+            Connect your social accounts and monitor token health.
           </p>
         </div>
 
-        {/* Sandbox Toggle (Controlled via NEXT_PUBLIC_ENABLE_SANDBOX in .env) */}
-        {isSandboxEnabled && (
-          <div className="flex items-center gap-3 bg-[var(--bg-card)] border border-[var(--border-color)] px-4 py-2.5 rounded-xl shadow-xs">
-            <label className="text-xs font-semibold text-[var(--text-secondary)] cursor-pointer select-none flex items-center gap-1.5" htmlFor="simulate-toggle">
-              <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
-              Developer Sandbox Mode
-            </label>
-            <input
-              type="checkbox"
-              id="simulate-toggle"
-              checked={simulateMode}
-              onChange={(e) => setSimulateMode(e.target.checked)}
-              className="accent-[#2563EB] h-4 w-4 cursor-pointer"
-            />
-          </div>
-        )}
+        <button
+          type="button"
+          onClick={fetchAccounts}
+          className="min-h-[40px] self-start sm:self-auto px-3.5 py-2 rounded-xl bg-[var(--bg-card)] hover:bg-[var(--bg-input)] border border-[var(--border-color)] text-xs font-bold text-[var(--text-primary)] flex items-center gap-1.5 cursor-pointer"
+        >
+          <RefreshCw className="w-3.5 h-3.5 text-[#2563EB]" />
+          <span>Refresh Status</span>
+        </button>
       </div>
 
-      {/* Cards list */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-4 gap-4 sm:gap-5">
-        {platforms
-          .filter((plt) => {
-            const status = platformStatus[plt.id];
-            if (status === 'DISABLED') return false;
-            return true;
-          })
-          .map((plt) => {
-          const Icon = plt.icon;
-          const platformAccounts = accounts.filter(acc => acc.platform?.toUpperCase() === plt.id);
-          const isLinked = platformAccounts.length > 0;
-          const isLoading = actionLoading === plt.id;
-          const isPlatformComingSoon = (platformStatus[plt.id] || 'COMING_SOON') !== 'ENABLED';
+      {/* Group 1: Available Channels (Stripe/Linear List-Row Layout) */}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between px-0.5">
+          <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+            Available Channels ({livePlatforms.length})
+          </h2>
+          <span className="text-xs text-[var(--text-secondary)]">
+            {accounts.filter((a) => a.isActive !== false).length} connected
+          </span>
+        </div>
 
-          return (
-            <div 
-              key={plt.id} 
-              className={`bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-5 flex flex-col justify-between transition-all duration-200 shadow-sm hover:border-[#2563EB]/40 ${
-                isLinked ? 'ring-1 ring-[#2563EB]/30' : ''
-              }`}
-            >
-              {/* Card Header Top */}
-              <div>
-                <div className="flex items-center justify-between mb-4">
-                  <div className={`p-3 bg-gradient-to-br ${plt.color} rounded-xl text-white shadow-md`}>
-                    <Icon className="h-5 w-5" />
+        <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl divide-y divide-[var(--border-color)] shadow-xs overflow-hidden">
+          {livePlatforms.map((plt) => {
+            const Icon = plt.icon;
+            const platformAccounts = accounts.filter((acc) => acc.platform?.toUpperCase() === plt.id);
+            const isLinked = platformAccounts.length > 0;
+            const isPlanAllowed = allowedPlatforms.includes(plt.id);
+            const isOrgComingSoon = (platformStatus['LINKEDIN_COMMUNITY'] || 'COMING_SOON') !== 'ENABLED';
+
+            return (
+              <div key={plt.id} className="p-4 sm:p-5 space-y-4">
+                {/* Channel Row Header */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+                    <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${plt.badgeBg}`}>
+                      <Icon className="h-5 w-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h3 className="text-sm sm:text-base font-bold text-[var(--text-primary)]">{plt.name}</h3>
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--text-secondary)]">
+                          <span className={`w-1.5 h-1.5 rounded-full ${isLinked ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+                          {isLinked ? `${platformAccounts.length} linked` : 'Not linked'}
+                        </span>
+                      </div>
+                      <p className="text-xs text-[var(--text-secondary)] mt-0.5 leading-relaxed">{plt.desc}</p>
+                    </div>
                   </div>
-                  <span className={`text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full border flex items-center gap-1.5 ${
-                    isLinked 
-                      ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20' 
-                      : 'bg-[var(--bg-input)] text-[var(--text-secondary)] border-[var(--border-color)]'
-                  }`}>
-                    {isLinked ? (
-                      <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0 animate-pulse shadow-xs" />
-                    ) : (
-                      <span className="w-2 h-2 rounded-full bg-slate-400 shrink-0" />
-                    )}
-                    {isLinked ? `${platformAccounts.length} Connected` : 'Unlinked'}
-                  </span>
-                </div>
 
-                <h2 className="text-base font-bold text-[var(--text-primary)]">{plt.name}</h2>
-                <p className="text-xs text-[var(--text-secondary)] mt-1.5 leading-relaxed font-medium">{plt.desc}</p>
-              </div>
-
-              {/* Connected details or button */}
-              <div className="mt-6 pt-4 border-t border-[var(--border-color)] space-y-3">
-                {isLinked ? (
-                  <div className="space-y-2.5">
-                    {platformAccounts.map((linkedAccount) => {
-                      const isOrg = linkedAccount.accountType === 'ORGANIZATION';
-                      const isAccLoading = actionLoading === linkedAccount.id;
-
-                      return (
-                        <div key={linkedAccount.id} className="bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl p-3 space-y-2">
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-2.5 overflow-hidden">
-                              {linkedAccount.avatarUrl ? (
-                                <img src={linkedAccount.avatarUrl} alt={linkedAccount.username} className="w-8 h-8 rounded-xl object-cover border border-[var(--border-color)] shrink-0" />
-                              ) : (
-                                <div className="w-8 h-8 rounded-xl border border-[#2563EB]/25 bg-[#2563EB]/10 text-[#2563EB] flex items-center justify-center font-bold text-xs shrink-0">
-                                  {isOrg ? <Building2 className="w-4 h-4" /> : <User className="w-4 h-4" />}
-                                </div>
-                              )}
-                              <div className="overflow-hidden">
-                                <p className="text-xs font-bold text-[var(--text-primary)] truncate">{linkedAccount.username}</p>
-                                <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.2 rounded border inline-flex items-center gap-1 mt-0.5 bg-[#2563EB]/10 text-[#2563EB] border-[#2563EB]/25">
-                                  {isOrg ? <Building2 className="w-2.5 h-2.5" /> : <User className="w-2.5 h-2.5" />}
-                                  {isOrg ? 'Page' : 'Personal Profile'}
-                                </span>
-                              </div>
-                            </div>
-
-                            <button
-                              onClick={() => handleDisconnect(linkedAccount.id, plt.name)}
-                              disabled={isAccLoading}
-                              className="p-2 bg-[var(--bg-card)] hover:bg-rose-500/10 border border-[var(--border-color)] hover:border-rose-500/30 text-[var(--text-secondary)] hover:text-rose-500 rounded-xl transition-all cursor-pointer"
-                              title="Disconnect Account"
-                            >
-                              {isAccLoading ? (
-                                <span className="w-3.5 h-3.5 border-2 border-rose-500 border-t-transparent rounded-full animate-spin block" />
-                              ) : (
-                                <Unlink className="h-3.5 w-3.5" />
-                              )}
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })}
-
-                    {/* LinkedIn-specific additional connection button */}
-                    {plt.id === 'LINKEDIN' ? (
-                      (() => {
-                        const isOrgComingSoon = (platformStatus['LINKEDIN_COMMUNITY'] || 'COMING_SOON') !== 'ENABLED';
-
-                        if (!platformAccounts.some((a) => a.accountType === 'ORGANIZATION')) {
-                          if (isOrgComingSoon) {
-                            return (
-                              <div className="w-full py-2.5 px-3.5 bg-amber-500/10 border border-amber-500/25 rounded-xl text-xs font-bold flex items-center justify-between text-amber-600 dark:text-amber-400 mt-2">
-                                <div className="flex items-center gap-2">
-                                  <Building2 className="w-3.5 h-3.5" />
-                                  <span>Company Pages (Community API)</span>
-                                </div>
-                                <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-600 dark:text-amber-300 border border-amber-500/30">
-                                  Coming Soon
-                                </span>
-                              </div>
-                            );
-                          }
-                          return (
-                            <button
-                              type="button"
-                              onClick={() => handleConnect('LINKEDIN', 'ORGANIZATION')}
-                              disabled={Boolean(actionLoading)}
-                              className="w-full h-11 px-3 bg-[#2563EB]/10 hover:bg-[#2563EB]/20 text-[#2563EB] dark:text-[#60A5FA] border border-[#2563EB]/30 rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 transition-all cursor-pointer shadow-xs mt-2 disabled:opacity-50"
-                            >
-                              {actionLoading === 'LINKEDIN_ORGANIZATION' ? (
-                                <span className="w-3.5 h-3.5 border-2 border-[#2563EB] border-t-transparent rounded-full animate-spin" />
-                              ) : (
-                                <Building2 className="w-3.5 h-3.5 text-[#2563EB]" />
-                              )}
-                              <span>+ Connect Pages</span>
-                            </button>
-                          );
-                        } else if (!platformAccounts.some((a) => a.accountType === 'PERSONAL')) {
-                          return (
-                            <button
-                              type="button"
-                              onClick={() => handleConnect('LINKEDIN', 'PERSONAL')}
-                              disabled={Boolean(actionLoading)}
-                              className="w-full h-11 px-3 bg-[#2563EB] hover:bg-blue-600 text-white rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 transition-all cursor-pointer shadow-md shadow-blue-500/20 mt-2 disabled:opacity-50"
-                            >
-                              {actionLoading === 'LINKEDIN_PERSONAL' ? (
-                                <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                              ) : (
-                                <User className="w-3.5 h-3.5" />
-                              )}
-                              <span>+ Connect Personal Profile</span>
-                            </button>
-                          );
-                        } else {
-                          return (
-                            <button
-                              type="button"
-                              onClick={() => handleConnect('LINKEDIN', 'ORGANIZATION')}
-                              disabled={Boolean(actionLoading) || isOrgComingSoon}
-                              className="w-full h-9 px-3 bg-[var(--bg-input)] hover:bg-[#2563EB]/10 border border-[var(--border-color)] hover:border-[#2563EB]/30 text-[var(--text-secondary)] hover:text-[#2563EB] rounded-xl text-[11px] font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer mt-1 disabled:opacity-50"
-                            >
-                              <Plus className="w-3 h-3" />
-                              <span>Re-sync Pages</span>
-                            </button>
-                          );
-                        }
-                      })()
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => handleConnect(plt.id)}
-                        disabled={Boolean(actionLoading)}
-                        className="w-full h-9 px-3 bg-[var(--bg-input)] hover:bg-[#2563EB]/10 border border-[var(--border-color)] hover:border-[#2563EB]/30 text-[var(--text-secondary)] hover:text-[#2563EB] rounded-xl text-[11px] font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer mt-1"
-                      >
-                        <Plus className="w-3 h-3" />
-                        <span>Re-sync Account</span>
-                      </button>
-                    )}
-                  </div>
-                ) : (
-                  plt.id === 'LINKEDIN' ? (
-                    (() => {
-                      const isLinkedInComingSoon = (platformStatus['LINKEDIN'] || 'COMING_SOON') !== 'ENABLED';
-                      const isOrgComingSoon = (platformStatus['LINKEDIN_COMMUNITY'] || 'COMING_SOON') !== 'ENABLED';
-                      const isLinkedInPlanAllowed = allowedPlatforms.includes('LINKEDIN');
-
-                      if (isLinkedInComingSoon) {
-                        return (
-                          <button
-                            type="button"
-                            disabled={true}
-                            className="w-full h-11 px-4 bg-[var(--bg-input)] text-[var(--text-secondary)] border border-[var(--border-color)] rounded-xl text-xs font-semibold flex items-center justify-center gap-2 cursor-not-allowed opacity-60"
-                          >
-                            <Sparkles className="h-4 w-4 text-amber-500" />
-                            <span>LinkedIn (Coming Soon)</span>
-                          </button>
-                        );
-                      }
-
-                      if (!isLinkedInPlanAllowed) {
-                        return (
-                          <a
-                            href="/profile"
-                            className="w-full h-11 px-4 bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/25 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer"
-                          >
-                            <span>Upgrade Plan to Connect</span>
-                          </a>
-                        );
-                      }
-
-                      return (
-                        <div className="space-y-2.5">
+                  {/* Primary Connect Action when Unlinked */}
+                  {!isLinked && (
+                    <div className="shrink-0">
+                      {!isPlanAllowed ? (
+                        <a
+                          href="/profile"
+                          className="min-h-[44px] px-4 py-2 bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/25 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-colors"
+                        >
+                          <span>Upgrade to Connect</span>
+                        </a>
+                      ) : plt.id === 'LINKEDIN' ? (
+                        <div className="flex items-center gap-2 flex-wrap">
                           <button
                             type="button"
                             onClick={() => handleConnect('LINKEDIN', 'PERSONAL')}
                             disabled={Boolean(actionLoading)}
-                            className="w-full h-11 px-4 bg-[#2563EB] hover:bg-blue-600 text-white rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 transition-all cursor-pointer shadow-md shadow-blue-500/20 disabled:opacity-50"
+                            className="min-h-[44px] px-4 py-2 bg-[#2563EB] hover:bg-blue-600 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
                           >
                             {actionLoading === 'LINKEDIN_PERSONAL' ? (
                               <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
                             ) : (
                               <User className="w-4 h-4" />
                             )}
-                            <span>Connect Personal Profile</span>
+                            <span>Connect Profile</span>
                           </button>
 
-                          {isOrgComingSoon ? (
-                            <div className="w-full py-2.5 px-3.5 bg-amber-500/10 border border-amber-500/25 rounded-xl text-xs font-bold flex items-center justify-between text-amber-600 dark:text-amber-400">
-                              <div className="flex items-center gap-2">
-                                <Building2 className="w-3.5 h-3.5" />
-                                <span>Company Pages</span>
-                              </div>
-                              <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-600 dark:text-amber-300 border border-amber-500/30">
-                                Coming Soon
-                              </span>
-                            </div>
-                          ) : (
+                          {!isOrgComingSoon && (
                             <button
                               type="button"
                               onClick={() => handleConnect('LINKEDIN', 'ORGANIZATION')}
                               disabled={Boolean(actionLoading)}
-                              className="w-full h-11 px-4 bg-[#2563EB]/10 hover:bg-[#2563EB]/20 text-[#2563EB] dark:text-[#60A5FA] border border-[#2563EB]/30 rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50 shadow-xs"
+                              className="min-h-[44px] px-4 py-2 bg-[var(--bg-input)] hover:bg-[#2563EB]/10 text-[var(--text-primary)] hover:text-[#2563EB] border border-[var(--border-color)] rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
                             >
-                              {actionLoading === 'LINKEDIN_ORGANIZATION' ? (
-                                <span className="w-4 h-4 border-2 border-[#2563EB] border-t-transparent rounded-full animate-spin" />
-                              ) : (
-                                <Building2 className="w-4 h-4 text-[#2563EB]" />
-                              )}
+                              <Building2 className="w-4 h-4" />
                               <span>Connect Pages</span>
                             </button>
                           )}
                         </div>
-                      );
-                    })()
-                  ) : (
-                    isPlatformComingSoon ? (
-                      <button
-                        type="button"
-                        disabled={true}
-                        className="w-full h-11 px-4 bg-[var(--bg-input)] text-[var(--text-secondary)] border border-[var(--border-color)] rounded-xl text-xs font-semibold flex items-center justify-center gap-2 cursor-not-allowed opacity-60"
-                      >
-                        <Sparkles className="h-4 w-4 text-amber-500" />
-                        <span>{plt.name} (Coming Soon)</span>
-                      </button>
-                    ) : !allowedPlatforms.includes(plt.id) ? (
-                      <a
-                        href="/profile"
-                        className="w-full h-11 px-4 bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/25 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer"
-                      >
-                        <span>Upgrade Plan to Connect</span>
-                      </a>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => handleConnect(plt.id)}
-                        disabled={Boolean(actionLoading)}
-                        className="w-full h-11 px-4 bg-[#2563EB] hover:bg-blue-600 text-white rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 transition-all cursor-pointer shadow-md shadow-blue-500/20 disabled:opacity-50"
-                      >
-                        {actionLoading === `${plt.id}_PERSONAL` || actionLoading === plt.id ? (
-                          <>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => handleConnect(plt.id)}
+                          disabled={Boolean(actionLoading)}
+                          className="min-h-[44px] w-full sm:w-auto px-4 py-2 bg-[#2563EB] hover:bg-blue-600 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                          {actionLoading === `${plt.id}_PERSONAL` ? (
                             <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                            <span>Connecting...</span>
-                          </>
-                        ) : (
-                          <>
-                            <ExternalLink className="h-4 w-4" />
-                            <span>Connect {plt.name}</span>
-                          </>
-                        )}
-                      </button>
-                    )
-                  )
+                          ) : (
+                            <ExternalLink className="w-4 h-4" />
+                          )}
+                          <span>Connect {plt.name}</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {/* Connected Account Sub-Rows */}
+                {isLinked && (
+                  <div className="space-y-2 sm:pl-14">
+                    {platformAccounts.map((linkedAccount) => {
+                      const isOrg = linkedAccount.accountType === 'ORGANIZATION';
+                      const isAccLoading = actionLoading === linkedAccount.id;
+                      const health = getTokenHealth(linkedAccount);
+
+                      return (
+                        <div
+                          key={linkedAccount.id}
+                          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[var(--bg-input)]/60 border border-[var(--border-color)] rounded-xl p-3"
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            {linkedAccount.avatarUrl ? (
+                              <img
+                                src={linkedAccount.avatarUrl}
+                                alt={linkedAccount.username}
+                                className="w-9 h-9 rounded-xl object-cover border border-[var(--border-color)] shrink-0"
+                              />
+                            ) : (
+                              <div className="w-9 h-9 rounded-xl border border-[#2563EB]/20 bg-[#2563EB]/10 text-[#2563EB] flex items-center justify-center shrink-0">
+                                {isOrg ? <Building2 className="w-4 h-4" /> : <User className="w-4 h-4" />}
+                              </div>
+                            )}
+
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <p className="text-xs sm:text-sm font-bold text-[var(--text-primary)] truncate">
+                                  {linkedAccount.username}
+                                </p>
+                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-[var(--bg-card)] border border-[var(--border-color)] text-[var(--text-secondary)]">
+                                  {isOrg ? 'Page' : 'Profile'}
+                                </span>
+                              </div>
+                              <div className={`flex items-center gap-1.5 mt-0.5 text-[11px] font-semibold ${health.textClass}`}>
+                                <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${health.dotClass}`} />
+                                <span>{health.label}</span>
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center justify-end gap-2 shrink-0">
+                            {health.tone !== 'healthy' && (
+                              <button
+                                type="button"
+                                onClick={() => handleConnect(plt.id, isOrg ? 'ORGANIZATION' : 'PERSONAL')}
+                                disabled={Boolean(actionLoading)}
+                                className="min-h-[40px] px-3 py-1.5 rounded-xl bg-[#2563EB] hover:bg-blue-600 text-white text-xs font-bold cursor-pointer"
+                              >
+                                Reconnect
+                              </button>
+                            )}
+
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPendingDisconnect({
+                                  accountId: linkedAccount.id,
+                                  username: linkedAccount.username,
+                                  platformName: plt.name,
+                                })
+                              }
+                              disabled={isAccLoading}
+                              aria-label={`Disconnect ${linkedAccount.username}`}
+                              className="min-h-[44px] px-3 py-2 bg-[var(--bg-card)] hover:bg-rose-500/10 border border-[var(--border-color)] hover:border-rose-500/30 text-[var(--text-secondary)] hover:text-rose-500 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                            >
+                              <Unlink className="h-3.5 w-3.5" />
+                              <span>Disconnect</span>
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+
+                    {/* Additional LinkedIn Profile/Page or Re-sync Row */}
+                    <div className="flex items-center gap-2 flex-wrap pt-1">
+                      {plt.id === 'LINKEDIN' ? (
+                        <>
+                          {!platformAccounts.some((a) => a.accountType === 'PERSONAL') && (
+                            <button
+                              type="button"
+                              onClick={() => handleConnect('LINKEDIN', 'PERSONAL')}
+                              disabled={Boolean(actionLoading)}
+                              className="min-h-[40px] px-3.5 py-1.5 bg-[#2563EB] hover:bg-blue-600 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                            >
+                              <Plus className="w-3.5 h-3.5" />
+                              <span>Add Personal Profile</span>
+                            </button>
+                          )}
+
+                          {!isOrgComingSoon && (
+                            <button
+                              type="button"
+                              onClick={() => handleConnect('LINKEDIN', 'ORGANIZATION')}
+                              disabled={Boolean(actionLoading)}
+                              className="min-h-[40px] px-3.5 py-1.5 bg-[var(--bg-input)] hover:bg-[#2563EB]/10 border border-[var(--border-color)] text-[var(--text-primary)] hover:text-[#2563EB] rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                            >
+                              <Building2 className="w-3.5 h-3.5" />
+                              <span>
+                                {platformAccounts.some((a) => a.accountType === 'ORGANIZATION')
+                                  ? 'Re-sync Company Pages'
+                                  : 'Connect Company Page'}
+                              </span>
+                            </button>
+                          )}
+
+                          {isOrgComingSoon && !platformAccounts.some((a) => a.accountType === 'ORGANIZATION') && (
+                            <span className="text-[11px] font-medium text-[var(--text-secondary)] px-2.5 py-1 rounded-lg bg-[var(--bg-input)] border border-[var(--border-color)]">
+                              LinkedIn Company Pages · Coming Soon
+                            </span>
+                          )}
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => handleConnect(plt.id)}
+                          disabled={Boolean(actionLoading)}
+                          className="min-h-[40px] px-3.5 py-1.5 bg-[var(--bg-input)] hover:bg-[#2563EB]/10 border border-[var(--border-color)] text-[var(--text-secondary)] hover:text-[#2563EB] rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5" />
+                          <span>Refresh / Re-sync {plt.name}</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
                 )}
               </div>
-            </div>
-          );
-        })}
+            );
+          })}
+        </div>
       </div>
+
+      {/* Group 2: Coming Soon Channels */}
+      {comingSoonPlatforms.length > 0 && (
+        <div className="space-y-2.5">
+          <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)] px-0.5">
+            Coming Soon
+          </h2>
+          <div className="flex flex-wrap gap-2">
+            {comingSoonPlatforms.map((plt) => {
+              const Icon = plt.icon;
+              return (
+                <div
+                  key={plt.id}
+                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[var(--bg-card)] border border-[var(--border-color)] text-xs font-semibold text-[var(--text-secondary)] opacity-80"
+                >
+                  <Icon className="w-4 h-4" />
+                  <span>{plt.name}</span>
+                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[var(--bg-input)] text-[var(--text-secondary)]">
+                    Soon
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Group 3: Collapsible Developer Sandbox Toggle */}
+      {isSandboxEnabled && (
+        <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setShowDeveloperDrawer(!showDeveloperDrawer)}
+            className="w-full min-h-[44px] px-4 py-3 flex items-center justify-between text-xs font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+          >
+            <span className="flex items-center gap-2">
+              <span className={`w-2 h-2 rounded-full ${simulateMode ? 'bg-amber-500' : 'bg-slate-400'}`} />
+              <span>Advanced · Developer Sandbox Mode</span>
+            </span>
+            {showDeveloperDrawer ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+          </button>
+
+          {showDeveloperDrawer && (
+            <div className="px-4 pb-4 pt-2 border-t border-[var(--border-color)] flex items-center justify-between gap-4">
+              <p className="text-xs text-[var(--text-secondary)]">
+                Link simulated local accounts without initiating live OAuth redirects.
+              </p>
+              <label className="inline-flex items-center gap-2 text-xs font-bold text-[var(--text-primary)] cursor-pointer shrink-0">
+                <input
+                  type="checkbox"
+                  checked={simulateMode}
+                  onChange={(e) => setSimulateMode(e.target.checked)}
+                  className="accent-[#2563EB] h-4 w-4 cursor-pointer"
+                />
+                <span>Enable</span>
+              </label>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 2-Tap Disconnect Confirm Bottom Sheet */}
+      {portalMounted && pendingDisconnect && createPortal(
+        <div
+          onClick={() => setPendingDisconnect(null)}
+          className="fixed inset-0 z-[9999] bg-black/55 backdrop-blur-xs flex items-end sm:items-center justify-center sm:p-4 animate-fadeIn"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-[var(--bg-card)] border-t sm:border border-[var(--border-color)] rounded-t-3xl sm:rounded-2xl w-full sm:max-w-sm p-5 pb-safe space-y-4 shadow-2xl"
+          >
+            <div className="w-10 h-1 rounded-full bg-[var(--border-color)] mx-auto sm:hidden" />
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-xl bg-rose-500/10 text-rose-500 flex items-center justify-center shrink-0">
+                  <ShieldAlert className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-[var(--text-primary)]">Disconnect Account?</h3>
+                  <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+                    {pendingDisconnect.username} ({pendingDisconnect.platformName})
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPendingDisconnect(null)}
+                aria-label="Cancel disconnect"
+                className="h-9 w-9 rounded-xl hover:bg-[var(--bg-input)] text-[var(--text-secondary)] flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+              Scheduled posts targeting this account will pause until you reconnect it.
+            </p>
+
+            <div className="flex items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setPendingDisconnect(null)}
+                className="flex-1 min-h-[44px] rounded-xl bg-[var(--bg-input)] text-[var(--text-primary)] text-xs font-bold cursor-pointer"
+              >
+                Keep Connected
+              </button>
+              <button
+                type="button"
+                onClick={confirmDisconnect}
+                disabled={Boolean(actionLoading)}
+                className="flex-1 min-h-[44px] rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+              >
+                {actionLoading === pendingDisconnect.accountId ? 'Disconnecting...' : 'Disconnect'}
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
     </div>
   );
 }
