@@ -1,12 +1,11 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { 
   Sparkles, 
-  Settings, 
   ToggleLeft, 
   ToggleRight, 
-  Building2, 
   ShieldAlert, 
   Zap, 
   AlarmClock,
@@ -15,10 +14,11 @@ import {
   Compass,
   Layers,
   Target,
-  RefreshCw
+  RefreshCw,
+  ArrowRight,
+  CalendarClock
 } from 'lucide-react';
 import ApiService from '@/services/apiService';
-import SchedulingDispatcher from '@/components/SchedulingDispatcher';
 import { User } from '@/lib/api';
 import { useToast } from '@/context/ToastContext';
 import LoadingScreen from '@/components/LoadingScreen';
@@ -94,7 +94,7 @@ export default function AutopilotSettingsPage() {
         }).catch(() => {});
       }
 
-      toast.success('✨ Brand Voice & Niche saved! Now actively powering Single Post Composer and AutoPilot.');
+      toast.success('Brand voice saved. Now active across Composer and Auto-Pilot.');
       fetchAutopilotProfile();
     } catch (err: any) {
       console.error('Failed to save Brand Voice settings:', err);
@@ -127,7 +127,7 @@ export default function AutopilotSettingsPage() {
         }
       }
 
-      toast.success('⏰ AutoPilot publishing schedule & timings saved successfully!');
+      toast.success('Auto-Pilot schedule timings saved.');
       fetchAutopilotProfile();
     } catch (err: any) {
       console.error('Failed to save schedule timings:', err);
@@ -149,49 +149,49 @@ export default function AutopilotSettingsPage() {
   const isPremium = user?.plan === 'PREMIUM';
 
   return (
-    <div className="w-full max-w-full 2xl:max-w-[1600px] mx-auto space-y-6 sm:space-y-8 pb-12 animate-fadeIn">
+    <div className="w-full max-w-full 2xl:max-w-[1600px] mx-auto space-y-6 pb-8">
       {/* Page Header */}
-      <div>
-        <h1 className="text-3xl font-extrabold text-[var(--text-primary)] tracking-tight">
-          Settings & Brand Voice
+      <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-5 sm:p-6">
+        <h1 className="text-xl sm:text-2xl font-bold text-[var(--text-primary)] tracking-tight">
+          Brand & Settings
         </h1>
-        <p className="text-[var(--text-secondary)] mt-1 text-sm font-medium">
-          Manage your universal brand voice, industry niche, and automated social publishing schedule.
+        <p className="text-xs sm:text-sm text-[var(--text-secondary)] mt-1">
+          Configure your universal brand voice, niche, and daily publishing window.
         </p>
       </div>
 
       {/* Configuration Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         
         {/* Left Column: Two Decoupled Forms */}
         <div className="lg:col-span-7 space-y-6">
 
           {/* CARD 1: Universal Brand Voice & Niche Profile */}
-          <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-6 space-y-6 shadow-sm">
-            <div className="flex items-center justify-between pb-4 border-b border-[var(--border-color)] flex-wrap gap-2">
+          <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-5 sm:p-6 space-y-5">
+            <div className="flex items-start sm:items-center justify-between pb-4 border-b border-[var(--border-color)] flex-wrap gap-3">
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center flex-wrap gap-2">
                   <Compass className="h-5 w-5 text-[#2563EB]" />
-                  <h2 className="text-md font-bold text-[var(--text-primary)]">
-                    Brand Voice & Niche Profile
+                  <h2 className="text-base font-bold text-[var(--text-primary)]">
+                    Brand Voice & Niche
                   </h2>
-                  <span className="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-blue-50 dark:bg-blue-900/40 text-[#2563EB] dark:text-[#60A5FA] border border-blue-200 dark:border-blue-800">
-                    Powers Composer & AutoPilot
+                  <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-blue-50 dark:bg-blue-900/40 text-[#2563EB] dark:text-[#60A5FA] border border-blue-200 dark:border-blue-800">
+                    Composer & Auto-Pilot
                   </span>
                 </div>
-                <p className="text-[11px] text-[var(--text-secondary)] font-medium mt-1">
-                  Shapes tone, niche vocabulary, and content generation in both <strong>Single Post Composer (/composer)</strong> and <strong>daily AutoPilot</strong>.
+                <p className="text-xs text-[var(--text-secondary)] mt-1">
+                  Shapes tone and vocabulary in both Single Post Composer and automated schedules.
                 </p>
               </div>
 
               <button
                 type="button"
                 onClick={() => setShowWizardModal(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#2563EB]/10 hover:bg-[#2563EB]/20 text-[#2563EB] dark:text-[#60A5FA] border border-[#2563EB]/25 text-xs font-extrabold transition-all cursor-pointer shadow-xs"
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#2563EB]/10 hover:bg-[#2563EB]/20 text-[#2563EB] dark:text-[#60A5FA] border border-[#2563EB]/25 text-xs font-semibold transition-colors cursor-pointer"
                 title="Open 3-step setup modal"
               >
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>Guided Setup Wizard</span>
+                <span>Guided Setup</span>
               </button>
             </div>
 
@@ -206,8 +206,8 @@ export default function AutopilotSettingsPage() {
                     type="text"
                     value={user?.name || ''}
                     onChange={(e) => setUser(user ? { ...user, name: e.target.value } : null)}
-                    placeholder="e.g. Ayush Raj / OmniSync"
-                    className="w-full bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl px-3.5 py-2.5 text-xs text-[var(--text-primary)] font-semibold focus:outline-none focus:border-[#2563EB]"
+                    placeholder="e.g. Ayush Raj"
+                    className="min-h-[44px] w-full bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl px-3.5 py-2.5 text-base md:text-xs text-[var(--text-primary)] font-medium focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
                 </div>
 
@@ -222,7 +222,7 @@ export default function AutopilotSettingsPage() {
                       value={user?.avatarUrl || ''}
                       onChange={(e) => setUser(user ? { ...user, avatarUrl: e.target.value } : null)}
                       placeholder="https://example.com/logo.png"
-                      className="w-full bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl px-3.5 py-2.5 text-xs text-[var(--text-primary)] font-mono focus:outline-none focus:border-[#2563EB]"
+                      className="min-h-[44px] w-full bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl px-3.5 py-2.5 text-base md:text-xs text-[var(--text-primary)] font-mono focus:outline-none focus:ring-2 focus:ring-blue-500"
                     />
                     {user?.avatarUrl && (
                       <div className="w-9 h-9 rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] overflow-hidden shrink-0 shadow-xs">
@@ -249,13 +249,12 @@ export default function AutopilotSettingsPage() {
                           setSelectedPersona(p.id);
                           setBrandContext(buildBrandVoiceNarrative(p.id, selectedNiche, selectedIntent, user?.name || ''));
                         }}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 border ${
+                        className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5 border ${
                           isSelected
-                            ? 'bg-[#2563EB] text-white border-[#2563EB] shadow-xs'
+                            ? 'bg-[#2563EB] text-white border-[#2563EB]'
                             : 'bg-[var(--bg-input)] border-[var(--border-color)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                         }`}
                       >
-                        <span>{p.icon}</span>
                         <span>{p.label}</span>
                       </button>
                     );
@@ -279,13 +278,12 @@ export default function AutopilotSettingsPage() {
                           setSelectedNiche(n.id);
                           setBrandContext(buildBrandVoiceNarrative(selectedPersona, n.id, selectedIntent, user?.name || ''));
                         }}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 border ${
+                        className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5 border ${
                           isSelected
-                            ? 'bg-[#2563EB] text-white border-[#2563EB] shadow-xs'
+                            ? 'bg-[#2563EB] text-white border-[#2563EB]'
                             : 'bg-[var(--bg-input)] border-[var(--border-color)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                         }`}
                       >
-                        <span>{n.icon}</span>
                         <span>{n.label}</span>
                       </button>
                     );
@@ -309,13 +307,12 @@ export default function AutopilotSettingsPage() {
                           setSelectedIntent(intent.id);
                           setBrandContext(buildBrandVoiceNarrative(selectedPersona, selectedNiche, intent.id, user?.name || ''));
                         }}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 border ${
+                        className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5 border ${
                           isSelected
-                            ? 'bg-[#2563EB] text-white border-[#2563EB] shadow-xs'
+                            ? 'bg-[#2563EB] text-white border-[#2563EB]'
                             : 'bg-[var(--bg-input)] border-[var(--border-color)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                         }`}
                       >
-                        <span>{intent.icon}</span>
                         <span>{intent.label}</span>
                       </button>
                     );
@@ -343,19 +340,19 @@ export default function AutopilotSettingsPage() {
                 <textarea
                   value={brandContext}
                   onChange={(e) => setBrandContext(e.target.value)}
-                  placeholder="Define your niche, target demographics, product offerings, tone of voice, and keywords (e.g. 'Daily spiritual reflections, sacred mantras, mindfulness meditation...')"
+                  placeholder="Define your niche, target audience, offerings, and tone of voice..."
                   rows={4}
-                  className="w-full bg-[var(--bg-card)] border border-[var(--border-color)] rounded-xl px-4 py-3 text-[var(--text-primary)] text-xs focus:outline-none focus:border-[#2563EB] leading-relaxed font-sans"
+                  className="w-full bg-[var(--bg-card)] border border-[var(--border-color)] rounded-xl px-4 py-3 text-[var(--text-primary)] text-base md:text-xs focus:outline-none focus:ring-2 focus:ring-blue-500 leading-relaxed font-sans"
                 />
-                <span className="text-[10px] text-[var(--text-secondary)] block leading-normal font-medium">
-                  💡 This context actively informs <strong>Single Post Composer</strong> prompt generation and <strong>AutoPilot</strong> daily drafts.
+                <span className="text-[11px] text-[var(--text-secondary)] block leading-normal font-medium">
+                  Applied to drafts in Single Post Composer and recurring Auto-Pilot schedules.
                 </span>
               </div>
 
               <button
                 type="submit"
                 disabled={savingPersona}
-                className="w-full flex items-center justify-center gap-2 py-3.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white rounded-xl font-bold text-xs transition-all shadow-md active:scale-95 cursor-pointer disabled:opacity-50"
+                className="min-h-[44px] w-full flex items-center justify-center gap-2 py-3 bg-[#2563EB] hover:bg-blue-700 text-white rounded-xl font-semibold text-xs transition-colors cursor-pointer disabled:opacity-50"
               >
                 {savingPersona ? (
                   <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
@@ -426,29 +423,29 @@ export default function AutopilotSettingsPage() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   {/* Stage 1: AI Draft & Review Email Time */}
                   <div className="space-y-1 bg-[var(--bg-card)] border border-[var(--border-color)] p-3.5 rounded-xl">
-                    <label className="text-xs font-bold text-[var(--text-primary)] block">
-                      🌅 1. AI Draft & Review Email Time
+                    <label className="text-xs font-semibold text-[var(--text-primary)] block">
+                      1. Draft & Review Email Time
                     </label>
-                    <p className="text-[10px] text-[var(--text-secondary)]">Time when AI generates content and sends approval email</p>
+                    <p className="text-[11px] text-[var(--text-secondary)]">Time when drafts are generated and emailed</p>
                     <input
                       type="time"
                       value={globalDraftTime}
                       onChange={(e) => setGlobalDraftTime(e.target.value)}
-                      className="w-full bg-[var(--bg-input)] border border-[var(--border-color)] rounded-lg px-3 py-2 text-xs text-[var(--text-primary)] font-mono font-bold mt-1"
+                      className="min-h-[44px] w-full bg-[var(--bg-input)] border border-[var(--border-color)] rounded-lg px-3 py-2 text-base md:text-xs text-[var(--text-primary)] font-mono font-bold mt-1"
                     />
                   </div>
 
                   {/* Stage 2: Live Publishing Dispatch Time */}
                   <div className="space-y-1 bg-[var(--bg-card)] border border-[var(--border-color)] p-3.5 rounded-xl">
-                    <label className="text-xs font-bold text-[var(--text-primary)] block">
-                      🚀 2. Live Social Dispatch Time
+                    <label className="text-xs font-semibold text-[var(--text-primary)] block">
+                      2. Publish Time
                     </label>
-                    <p className="text-[10px] text-[var(--text-secondary)]">Time when approved post goes live to social channels</p>
+                    <p className="text-[11px] text-[var(--text-secondary)]">Time when approved posts publish</p>
                     <input
                       type="time"
                       value={globalPublishTime}
                       onChange={(e) => setGlobalPublishTime(e.target.value)}
-                      className="w-full bg-[var(--bg-input)] border border-[var(--border-color)] rounded-lg px-3 py-2 text-xs text-[var(--text-primary)] font-mono font-bold mt-1"
+                      className="min-h-[44px] w-full bg-[var(--bg-input)] border border-[var(--border-color)] rounded-lg px-3 py-2 text-base md:text-xs text-[var(--text-primary)] font-mono font-bold mt-1"
                     />
                   </div>
                 </div>
@@ -459,7 +456,7 @@ export default function AutopilotSettingsPage() {
                   <select
                     value={globalTimezone}
                     onChange={(e) => setGlobalTimezone(e.target.value)}
-                    className="w-full bg-[var(--bg-card)] border border-[var(--border-color)] rounded-lg px-3 py-2 text-xs text-[var(--text-primary)] font-mono"
+                    className="min-h-[44px] w-full bg-[var(--bg-card)] border border-[var(--border-color)] rounded-lg px-3 py-2 text-base md:text-xs text-[var(--text-primary)] font-mono"
                   >
                     <option value="Asia/Kolkata">IST (UTC+5:30) - India</option>
                     <option value="UTC">UTC (Universal Coordinated Time)</option>
@@ -509,13 +506,13 @@ export default function AutopilotSettingsPage() {
               <button
                 type="submit"
                 disabled={savingSchedule}
-                className="w-full flex items-center justify-center gap-2 py-3.5 bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 text-white rounded-xl font-bold text-xs transition-all shadow-md active:scale-95 cursor-pointer disabled:opacity-50"
+                className="min-h-[44px] w-full flex items-center justify-center gap-2 py-3 bg-[#2563EB] hover:bg-blue-700 text-white rounded-xl font-semibold text-xs transition-colors cursor-pointer disabled:opacity-50"
               >
                 {savingSchedule ? (
                   <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
                 ) : (
                   <>
-                    <AlarmClock className="h-4 w-4" /> Save AutoPilot Schedule & Timings
+                    <AlarmClock className="h-4 w-4" /> Save Schedule Timings
                   </>
                 )}
               </button>
@@ -523,58 +520,72 @@ export default function AutopilotSettingsPage() {
           </div>
         </div>
 
-        {/* Right Column: Engine Info & Architectural Guidelines */}
+        {/* Right Column: Auto-Pilot Link Card & Engine Guidelines */}
         <div className="lg:col-span-5 space-y-6">
+          {/* Card: Manage Auto-Pilot Rules Link Card */}
+          <Link
+            href="/schedules"
+            className="block bg-[var(--bg-card)] hover:border-blue-500/50 border border-[var(--border-color)] rounded-2xl p-5 sm:p-6 transition-colors group"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <div className="p-2.5 rounded-xl bg-blue-500/10 text-[#2563EB] shrink-0">
+                  <CalendarClock className="w-5 h-5" />
+                </div>
+                <div className="space-y-1">
+                  <h3 className="text-sm font-bold text-[var(--text-primary)] group-hover:text-[#2563EB] transition-colors">
+                    Manage Auto-Pilot Rules
+                  </h3>
+                  <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                    Create, pause, or inspect recurring topic schedules and weekly cadence slots on the Auto-Pilot page.
+                  </p>
+                </div>
+              </div>
+              <ArrowRight className="w-4 h-4 text-[var(--text-secondary)] group-hover:text-[#2563EB] group-hover:translate-x-0.5 transition-all shrink-0 mt-1" />
+            </div>
+          </Link>
+
           {/* Card: Universal Brand Voice Impact */}
-          <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-6 backdrop-blur-md space-y-4 shadow-sm">
+          <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-5 sm:p-6 space-y-4">
             <h3 className="text-sm font-bold text-[var(--text-primary)] flex items-center gap-2 pb-3 border-b border-[var(--border-color)]">
-              <Sparkles className="h-4 w-4 text-[#2563EB]" /> Universal Brand Voice Engine
+              <Sparkles className="h-4 w-4 text-[#2563EB]" /> How Brand Voice Works
             </h3>
 
             <ul className="text-xs text-[var(--text-secondary)] space-y-3 leading-relaxed">
               <li className="flex items-start gap-2">
                 <span className="w-1.5 h-1.5 rounded-full bg-[#2563EB] mt-1.5 shrink-0" />
-                <span><strong className="text-[var(--text-primary)]">Powers Single Post Composer:</strong> Every prompt you type in <code>/composer</code> inherits this brand voice, niche terminology, and audience tone automatically.</span>
+                <span><strong className="text-[var(--text-primary)]">Powers Composer:</strong> Prompts in <code>/composer</code> inherit your brand voice, niche terminology, and audience tone.</span>
               </li>
               <li className="flex items-start gap-2">
                 <span className="w-1.5 h-1.5 rounded-full bg-[#2563EB] mt-1.5 shrink-0" />
-                <span><strong className="text-[var(--text-primary)]">Zero Hardcoded Niches:</strong> Whether you are in Spiritual guidance, Fitness coaching, B2B SaaS, or Creative Design, the engine strictly speaks in your chosen brand voice.</span>
-              </li>
-              <li className="flex items-start gap-2">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#2563EB] mt-1.5 shrink-0" />
-                <span><strong className="text-[var(--text-primary)]">Anti-Hallucination Shield:</strong> Spiritual and wellness prompts are shielded from software/tech jargon and fake website URLs.</span>
+                <span><strong className="text-[var(--text-primary)]">Flexible by Niche:</strong> Adapts cleanly to coaching, fitness, B2B SaaS, wellness, or creative brands.</span>
               </li>
             </ul>
           </div>
 
           {/* Card: Autopilot Schedule Workflow */}
-          <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-6 backdrop-blur-md space-y-4 shadow-sm">
+          <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-5 sm:p-6 space-y-4">
             <h3 className="text-sm font-bold text-[var(--text-primary)] flex items-center gap-2 pb-3 border-b border-[var(--border-color)]">
-              <Zap className="h-4 w-4 text-indigo-500" /> AutoPilot Automation Workflow
+              <Zap className="h-4 w-4 text-[#2563EB]" /> Publishing Review Flow
             </h3>
 
             <ul className="text-xs text-[var(--text-secondary)] space-y-3 leading-relaxed">
               <li className="flex items-start gap-2">
-                <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 mt-1.5 shrink-0" />
-                <span><strong className="text-[var(--text-primary)]">AI Context Generation:</strong> Uses your active brand context to craft daily tailored posts and select visual styles.</span>
+                <span className="w-1.5 h-1.5 rounded-full bg-blue-500 mt-1.5 shrink-0" />
+                <span><strong className="text-[var(--text-primary)]">Draft Preparation:</strong> Tailored content and visual styles are prepared daily at your Draft Time.</span>
               </li>
               <li className="flex items-start gap-2">
-                <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 mt-1.5 shrink-0" />
-                <span><strong className="text-[var(--text-primary)]">Approval Window via Email:</strong> You receive an email preview at Draft Time with 1-click Approve or Edit links before anything publishes.</span>
+                <span className="w-1.5 h-1.5 rounded-full bg-blue-500 mt-1.5 shrink-0" />
+                <span><strong className="text-[var(--text-primary)]">Email Approval:</strong> Receive a preview email at Draft Time with 1-click approve or edit controls before publishing.</span>
               </li>
               <li className="flex items-start gap-2">
-                <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 mt-1.5 shrink-0" />
-                <span><strong className="text-[var(--text-primary)]">BullMQ Social Dispatch:</strong> Once approved (or if review passes), worker dispatches automatically at your scheduled Publish Time.</span>
+                <span className="w-1.5 h-1.5 rounded-full bg-blue-500 mt-1.5 shrink-0" />
+                <span><strong className="text-[var(--text-primary)]">Scheduled Publishing:</strong> Approved posts publish automatically to your channels at your Publish Time.</span>
               </li>
             </ul>
           </div>
         </div>
 
-      </div>
-
-      {/* Embedded Scheduling Dispatcher Section */}
-      <div className="pt-6 border-t border-[var(--border-color)]">
-        <SchedulingDispatcher />
       </div>
 
       {/* Guided Setup Wizard Modal */}
