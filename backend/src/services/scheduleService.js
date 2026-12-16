@@ -7,7 +7,7 @@ import UserService from './userService.js';
 import { generatePostContent } from './aiService.js';
 import CampaignMemoryService from './campaignMemoryService.js';
 import { enqueuePostJob } from '../queues/postQueue.js';
-import { POST_STATUS, ACTIVE_LIVE_PLATFORMS } from '../config/constants.js';
+import { POST_STATUS, ACTIVE_LIVE_PLATFORMS, FEATURE_KEY } from '../config/constants.js';
 import logger from '../utils/logger.js';
 import emailService from './emailService.js';
 import CacheService from './cacheService.js';
@@ -15,20 +15,16 @@ import { CACHE_KEYS, TTL } from '../config/cacheKeys.js';
 import { extractBrandFromContent, collectCoveredBrandsFromPosts } from '../utils/brandExtractor.js';
 import ImageService from './ai/imageService.js';
 
-export const SCHEDULER_FEATURE_KEY = 'scheduling-dispatcher';
+export const SCHEDULER_FEATURE_KEY = FEATURE_KEY.SCHEDULING_DISPATCHER;
 
 export class ScheduleService {
   /**
    * Check if Scheduling Dispatcher feature is enabled by Admin globally.
+   * FeatureConfig stores `isPremium: true` when an Admin disables the dispatcher.
    */
   static async isDispatcherEnabledByAdmin() {
     const config = await FeatureConfigService.getFeatureConfig(SCHEDULER_FEATURE_KEY);
-    // If config was auto-seeded with isPremium: true, auto-update to false so dispatcher is enabled by default
-    if (config && config.isPremium) {
-      await FeatureConfigService.setFeatureConfig(SCHEDULER_FEATURE_KEY, false);
-      return true;
-    }
-    return true;
+    return !(config && config.isPremium);
   }
 
   /**

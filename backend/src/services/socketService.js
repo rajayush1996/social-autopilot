@@ -1,6 +1,9 @@
 import { Server } from 'socket.io';
 import { prisma } from '../config/db.js';
 import { isOriginAllowed } from '../config/env.js';
+import { ACCOUNT_STATUS_ACTION, DISCONNECT_REASON } from '../config/constants.js';
+import CacheService from './cacheService.js';
+import { CACHE_KEYS } from '../config/cacheKeys.js';
 import logger from '../utils/logger.js';
 
 export const SOCKET_EVENTS = Object.freeze({
@@ -12,6 +15,8 @@ export const SOCKET_EVENTS = Object.freeze({
   AI_CREDITS_UPDATED: 'ai_credits_updated',
   SYSTEM_NOTIFICATION: 'system_notification',
   NOTIFICATION_NEW: 'notification:new',
+  CHECK_PLATFORM: 'check_platform',
+  CHECK_PLATFORM_RESPONSE: 'check_platform_response',
   CHECK_PLATFORM_CONNECTION: 'check_platform_connection',
   PLATFORM_CONNECTION_STATUS: 'platform_connection_status',
 });
@@ -52,6 +57,72 @@ export class SocketServerManager {
   }
 
   /**
+   * Shared handler for platform connection & expiry verification scoped strictly to the requesting user.
+   */
+  async _handlePlatformConnectionCheck(socket, data) {
+    const rawPlatform = typeof data === 'string' ? data : data?.platform;
+    if (!rawPlatform) return;
+
+    const platformUpper = rawPlatform.toUpperCase();
+    const userId = (typeof data === 'object' && data?.userId) ? data.userId : socket.userId;
+
+    try {
+      // Never fall back to querying another user's account when userId is unknown
+      if (!userId) {
+        const unauthPayload = {
+          platform: platformUpper,
+          connected: false,
+          isConnected: false,
+          username: null,
+          timestamp: new Date().toISOString(),
+        };
+        socket.emit(SOCKET_EVENTS.CHECK_PLATFORM, unauthPayload);
+        socket.emit(SOCKET_EVENTS.CHECK_PLATFORM_RESPONSE, unauthPayload);
+        socket.emit(SOCKET_EVENTS.PLATFORM_CONNECTION_STATUS, unauthPayload);
+        return;
+      }
+
+      const account = await prisma.socialAccount.findFirst({
+        where: { userId, platform: platformUpper, isActive: true },
+      });
+
+      let connected = !!account;
+      if (account && account.expiresAt && new Date(account.expiresAt).getTime() <= Date.now()) {
+        // Dynamic import avoids circular top-level ESM dependency with tokenManager.js
+        const { ensureAccountActiveOrDeactivate } = await import('./auth/tokenManager.js');
+        const statusResult = await ensureAccountActiveOrDeactivate(account, userId);
+        connected = statusResult.isActive;
+      }
+
+      const payload = {
+        platform: platformUpper,
+        connected,
+        isConnected: connected,
+        username: connected ? (account?.username || null) : null,
+        timestamp: new Date().toISOString(),
+      };
+
+      logger.info(`⚡ [SocketServerManager] Verified "${SOCKET_EVENTS.CHECK_PLATFORM}" for "${platformUpper}": connected=${connected}`);
+
+      socket.emit(SOCKET_EVENTS.CHECK_PLATFORM, payload);
+      socket.emit(SOCKET_EVENTS.CHECK_PLATFORM_RESPONSE, payload);
+      socket.emit(SOCKET_EVENTS.PLATFORM_CONNECTION_STATUS, payload);
+    } catch (err) {
+      logger.error(`⚡ [SocketServerManager] Error in platform check: ${err.message}`);
+      const errorPayload = {
+        platform: platformUpper,
+        connected: false,
+        isConnected: false,
+        error: err.message,
+        timestamp: new Date().toISOString(),
+      };
+      socket.emit(SOCKET_EVENTS.CHECK_PLATFORM, errorPayload);
+      socket.emit(SOCKET_EVENTS.CHECK_PLATFORM_RESPONSE, errorPayload);
+      socket.emit(SOCKET_EVENTS.PLATFORM_CONNECTION_STATUS, errorPayload);
+    }
+  }
+
+  /**
    * Internal connection & room event setup.
    */
   _setupListeners() {
@@ -69,108 +140,12 @@ export class SocketServerManager {
         }
       });
 
-      socket.on('check_platform', async (data) => {
-        try {
-          const rawPlatform = typeof data === 'string' ? data : data?.platform;
-          const userId = (typeof data === 'object' && data?.userId) ? data.userId : socket.userId;
-
-          if (!rawPlatform) return;
-
-          const platformUpper = rawPlatform.toUpperCase();
-          let account = null;
-
-          if (userId) {
-            account = await prisma.socialAccount.findFirst({
-              where: { userId, platform: platformUpper, isActive: true },
-            });
-          } else {
-            account = await prisma.socialAccount.findFirst({
-              where: { platform: platformUpper, isActive: true },
-            });
-          }
-
-          let connected = !!account;
-          if (account && account.expiresAt && new Date(account.expiresAt).getTime() <= Date.now()) {
-            connected = false;
-            prisma.socialAccount.update({
-              where: { id: account.id },
-              data: { isActive: false },
-            }).catch(() => {});
-          }
-
-          const payload = {
-            platform: platformUpper,
-            connected,
-            isConnected: connected,
-            username: account?.username || null,
-            timestamp: new Date().toISOString(),
-          };
-
-          logger.info(`⚡ [SocketServerManager] Verified "check_platform" for "${platformUpper}": connected=${connected}`);
-
-          socket.emit('check_platform', payload);
-          socket.emit('check_platform_response', payload);
-          socket.emit(SOCKET_EVENTS.PLATFORM_CONNECTION_STATUS, payload);
-        } catch (err) {
-          logger.error(`⚡ [SocketServerManager] Error in check_platform: ${err.message}`);
-          const errorPayload = {
-            platform: typeof data === 'string' ? data.toUpperCase() : data?.platform?.toUpperCase(),
-            connected: false,
-            isConnected: false,
-            error: err.message,
-          };
-          socket.emit('check_platform', errorPayload);
-          socket.emit('check_platform_response', errorPayload);
-          socket.emit(SOCKET_EVENTS.PLATFORM_CONNECTION_STATUS, errorPayload);
-        }
+      socket.on(SOCKET_EVENTS.CHECK_PLATFORM, (data) => {
+        this._handlePlatformConnectionCheck(socket, data);
       });
 
-      socket.on(SOCKET_EVENTS.CHECK_PLATFORM_CONNECTION, async (data) => {
-        try {
-          const rawPlatform = typeof data === 'string' ? data : data?.platform;
-          const userId = data?.userId;
-
-          if (!rawPlatform) return;
-
-          const platformUpper = rawPlatform.toUpperCase();
-          let account = null;
-
-          if (userId) {
-            account = await prisma.socialAccount.findFirst({
-              where: { userId, platform: platformUpper, isActive: true },
-            });
-          } else {
-            account = await prisma.socialAccount.findFirst({
-              where: { platform: platformUpper, isActive: true },
-            });
-          }
-
-          const connected = !!account;
-
-          const payload = {
-            platform: platformUpper,
-            connected,
-            isConnected: connected,
-            username: account?.username || null,
-            timestamp: new Date().toISOString(),
-          };
-
-          socket.emit('check_platform', payload);
-          socket.emit('check_platform_response', payload);
-          socket.emit(SOCKET_EVENTS.PLATFORM_CONNECTION_STATUS, payload);
-        } catch (err) {
-          logger.error(`⚡ [SocketServerManager] Error in check_platform_connection: ${err.message}`);
-          const errorPayload = {
-            platform: typeof data === 'string' ? data.toUpperCase() : data?.platform?.toUpperCase(),
-            connected: false,
-            isConnected: false,
-            error: err.message,
-            timestamp: new Date().toISOString(),
-          };
-          socket.emit('check_platform', errorPayload);
-          socket.emit('check_platform_response', errorPayload);
-          socket.emit(SOCKET_EVENTS.PLATFORM_CONNECTION_STATUS, errorPayload);
-        }
+      socket.on(SOCKET_EVENTS.CHECK_PLATFORM_CONNECTION, (data) => {
+        this._handlePlatformConnectionCheck(socket, data);
       });
 
       socket.on(SOCKET_EVENTS.DISCONNECT, (reason) => {
@@ -195,13 +170,14 @@ export class SocketServerManager {
       return;
     }
 
-    const resolvedAction = action || (connected === false ? 'DISCONNECTED' : 'CONNECTED');
+    const resolvedAction =
+      action || (connected === false ? ACCOUNT_STATUS_ACTION.DISCONNECTED : ACCOUNT_STATUS_ACTION.CONNECTED);
     const platformUpper = platform?.toUpperCase();
 
     const payload = {
       platform: platformUpper,
       action: resolvedAction,
-      connected: resolvedAction === 'CONNECTED',
+      connected: resolvedAction === ACCOUNT_STATUS_ACTION.CONNECTED,
       reason: reason || undefined,
       timestamp: new Date().toISOString(),
     };
@@ -215,7 +191,7 @@ export class SocketServerManager {
     }
 
     // If disconnected, broadcast realtime notification toast to the user
-    if (resolvedAction === 'DISCONNECTED') {
+    if (resolvedAction === ACCOUNT_STATUS_ACTION.DISCONNECTED) {
       this.emitNotification({
         userId,
         title: `${platformUpper} Account Disconnected`,

@@ -17,11 +17,56 @@ export const QUEUE_DRIVER = Object.freeze({
 export const MEDIA_TYPE = Object.freeze({
   IMAGE: 'IMAGE',
   VIDEO: 'VIDEO',
+  CAROUSEL: 'CAROUSEL',
+  TEXT: 'TEXT',
+});
+
+export const ANALYTICS_TIME_RANGE = Object.freeze({
+  SEVEN_DAYS: '7D',
+  THIRTY_DAYS: '30D',
+  NINETY_DAYS: '90D',
+  YTD: 'YTD',
 });
 
 export const DISCONNECT_REASON = Object.freeze({
   TOKEN_INVALID: 'TOKEN_INVALID',
   TOKEN_EXPIRED: 'TOKEN_EXPIRED',
+});
+
+export const ACCOUNT_STATUS_ACTION = Object.freeze({
+  CONNECTED: 'CONNECTED',
+  DISCONNECTED: 'DISCONNECTED',
+});
+
+export const HEALTH_STATUS = Object.freeze({
+  UP: 'UP',
+  DEGRADED: 'DEGRADED',
+  CONNECTED: 'CONNECTED',
+  DISCONNECTED: 'DISCONNECTED',
+  DISABLED: 'DISABLED',
+});
+
+export const NOTIFICATION_TYPE = Object.freeze({
+  INFO: 'info',
+  SUCCESS: 'success',
+  WARNING: 'warning',
+  ERROR: 'error',
+});
+
+export const FEATURE_KEY = Object.freeze({
+  SCHEDULING_DISPATCHER: 'scheduling-dispatcher',
+});
+
+export const TOKEN_REFRESH_CONFIG = Object.freeze({
+  JOB_INTERVAL_MS: 30 * 60 * 1000, // 30 minutes (catches X 2h tokens reliably)
+  POST_POLL_INTERVAL_MS: 60 * 1000, // 60 seconds automated dispatcher loop
+  SELF_PING_INTERVAL_MS: 8 * 60 * 1000, // 8 minutes keep-alive ping
+  STUCK_PUBLISHING_THRESHOLD_MS: 2 * 60 * 1000, // 2 minutes stuck-post recovery threshold
+  EXPIRY_BUFFER_MS: 5 * 60 * 1000, // 5 minutes proactive buffer before token use
+  SHORT_LIVED_LOOKAHEAD_MS: 45 * 60 * 1000, // 45 minutes lookahead for X (2h TTL)
+  LONG_LIVED_LOOKAHEAD_MS: 7 * 24 * 60 * 60 * 1000, // 7 days lookahead for LinkedIn/IG/FB
+  LONG_LIVED_EXPIRES_IN_SEC: 60 * 24 * 60 * 60, // 60 days in seconds
+  SHORT_LIVED_EXPIRES_IN_SEC: 7200, // 2 hours in seconds
 });
 
 export const USER_ROLE = Object.freeze({
@@ -114,8 +159,26 @@ export const TOKEN_INVALID_KEYWORDS = Object.freeze([
   'revoked',
 ]);
 
+export const PLATFORM_COLOR = Object.freeze({
+  [SOCIAL_PLATFORM.LINKEDIN]: '#0A66C2',
+  [SOCIAL_PLATFORM.X]: '#1DA1F2',
+  [SOCIAL_PLATFORM.INSTAGRAM]: '#E1306C',
+  [SOCIAL_PLATFORM.FACEBOOK]: '#1877F2',
+});
+
 export const UPLOAD_CONFIG = Object.freeze({
   MAX_FILE_SIZE_BYTES: 100 * 1024 * 1024, // 100 MB
+  ROUTE_MAX_FILE_SIZE_BYTES: 50 * 1024 * 1024, // 50 MB API route Multer cap
+  ALLOWED_MIME_TYPES: Object.freeze([
+    'image/jpeg',
+    'image/jpg',
+    'image/png',
+    'image/webp',
+    'image/gif',
+    'video/mp4',
+    'video/quicktime',
+    'video/webm',
+  ]),
   DEFAULT_BUCKET_NAME: 'postpilot',
   JPEG_QUALITY: 85,
   DEFAULT_REGION: 'auto',
@@ -171,10 +234,17 @@ export default {
   ENVIRONMENT,
   QUEUE_DRIVER,
   MEDIA_TYPE,
+  ANALYTICS_TIME_RANGE,
   DISCONNECT_REASON,
+  ACCOUNT_STATUS_ACTION,
+  HEALTH_STATUS,
+  NOTIFICATION_TYPE,
+  FEATURE_KEY,
+  TOKEN_REFRESH_CONFIG,
   USER_ROLE,
   ADMIN_ROLES,
   SOCIAL_PLATFORM,
+  PLATFORM_COLOR,
   POST_STATUS,
   SOCIAL_POST_STATUS,
   AI_TONE,

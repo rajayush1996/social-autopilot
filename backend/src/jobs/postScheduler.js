@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { prisma } from '../config/db.js';
 import { enqueuePostJob } from '../queues/postQueue.js';
-import { POST_STATUS } from '../config/constants.js';
+import { POST_STATUS, TOKEN_REFRESH_CONFIG } from '../config/constants.js';
 import ScheduleService from '../services/scheduleService.js';
 import logger from '../utils/logger.js';
 import { refreshExpiringTokens } from './tokenRefreshJob.js';
@@ -113,6 +113,11 @@ export async function checkAndTriggerAutoPilotSchedules() {
   const now = new Date();
 
   try {
+    const isDispatcherEnabled = await ScheduleService.isDispatcherEnabledByAdmin();
+    if (!isDispatcherEnabled) {
+      return;
+    }
+
     const activeSchedules = await prisma.automationSchedule.findMany({
       where: {
         isActive: true,
@@ -169,13 +174,13 @@ export async function checkAndTriggerAutoPilotSchedules() {
  * Self-Healing Recovery: Resets any posts stuck in 'PUBLISHING' status for > 2 minutes to 'FAILED'.
  */
 export async function cleanupStuckPublishingPosts() {
-  const twoMinutesAgo = new Date(Date.now() - 2 * 60 * 1000);
+  const staleThreshold = new Date(Date.now() - TOKEN_REFRESH_CONFIG.STUCK_PUBLISHING_THRESHOLD_MS);
   try {
     const stuckPosts = await prisma.post.findMany({
       where: {
         status: POST_STATUS.PUBLISHING,
         updatedAt: {
-          lte: twoMinutesAgo,
+          lte: staleThreshold,
         },
       },
       select: { id: true, userId: true },
@@ -220,11 +225,11 @@ export function startSelfKeepAlivePinger() {
     } catch (err) {
       logger.warn(`🛰️ [SelfKeepAlive Warning] Ping failed: ${err.message}`);
     }
-  }, 8 * 60 * 1000);
+  }, TOKEN_REFRESH_CONFIG.SELF_PING_INTERVAL_MS);
 }
 
 /**
- * Starts the 60-second automated Cron Scheduler Loop.
+ * Starts the automated Cron Scheduler Loop.
  */
 export function startCronSchedulerLoop() {
   logger.info('⏰ [CronScheduler] Starting 60-second automated dispatcher loop...');
@@ -245,14 +250,14 @@ export function startCronSchedulerLoop() {
     } catch (err) {
       logger.error(`[CronScheduler Error] ${err.message}`);
     }
-  }, 60000);
+  }, TOKEN_REFRESH_CONFIG.POST_POLL_INTERVAL_MS);
 
-  // Proactive token refresh loop every 12 hours (scans and refreshes tokens expiring within 7 days)
+  // Proactive token refresh loop every 30 minutes (catches X 2h tokens as well as long-lived tokens)
   setInterval(async () => {
     try {
       await refreshExpiringTokens();
     } catch (err) {
       logger.error(`[CronScheduler TokenRefresh Error] ${err.message}`);
     }
-  }, 12 * 60 * 60 * 1000);
+  }, TOKEN_REFRESH_CONFIG.JOB_INTERVAL_MS);
 }

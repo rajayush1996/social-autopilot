@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import express from 'express';
-import { isOriginAllowed } from './src/config/env.js';
-import { QUEUE_DRIVER } from './src/config/constants.js';
+import config, { isOriginAllowed } from './src/config/env.js';
+import { HEALTH_STATUS, QUEUE_DRIVER } from './src/config/constants.js';
 import { checkDatabaseConnection } from './src/config/db.js';
 import { checkRedisConnection } from './src/config/redis.js';
 import { requestLogger } from './src/middlewares/requestLogger.js';
@@ -71,18 +71,25 @@ app.use(requestLogger);
 // Health Check & Keep-Alive Dispatch Endpoint (Pings keep Render awake & auto-sync due posts)
 app.get('/health', async (req, res) => {
   const dbConnected = await checkDatabaseConnection();
-  const redisConnected = await checkRedisConnection();
-  
+  const isRedisMode = config.queue.driver === QUEUE_DRIVER.REDIS;
+  const redisConnected = isRedisMode ? await checkRedisConnection() : false;
+  const isHealthy = dbConnected && (!isRedisMode || redisConnected);
+
   // Proactively trigger background sweep for any due posts on keep-alive ping
   syncScheduledPostsToQueue().catch(err => {
     logger.warn(`[Health Check Auto-Sync Warning] ${err.message}`);
   });
 
   return res.json({
-    status: dbConnected && redisConnected ? 'UP' : 'DEGRADED',
-    service: 'OmniSync Platform Backend (BullMQ & Redis Enabled)',
-    database: dbConnected ? 'CONNECTED' : 'DISCONNECTED',
-    redis: redisConnected ? 'CONNECTED' : 'DISCONNECTED',
+    status: isHealthy ? HEALTH_STATUS.UP : HEALTH_STATUS.DEGRADED,
+    queueDriver: config.queue.driver,
+    service: isRedisMode
+      ? 'OmniSync Platform Backend (BullMQ & Redis Enabled)'
+      : 'OmniSync Platform Backend (PostgreSQL Queue Enabled)',
+    database: dbConnected ? HEALTH_STATUS.CONNECTED : HEALTH_STATUS.DISCONNECTED,
+    redis: isRedisMode
+      ? (redisConnected ? HEALTH_STATUS.CONNECTED : HEALTH_STATUS.DISCONNECTED)
+      : HEALTH_STATUS.DISABLED,
     timestamp: new Date().toISOString(),
   });
 });
@@ -168,7 +175,7 @@ server.listen(PORT, async () => {
   // Database and Redis connection checks & Super Admin auto-seed
   await checkDatabaseConnection();
   await seedSuperAdmin();
-  if (process.env.QUEUE_DRIVER === QUEUE_DRIVER.REDIS || (!process.env.QUEUE_DRIVER && process.env.REDIS_URL)) {
+  if (config.queue.driver === QUEUE_DRIVER.REDIS) {
     await checkRedisConnection();
   }
 

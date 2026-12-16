@@ -4,10 +4,26 @@ import { prisma } from '../config/db.js';
 import logger from '../utils/logger.js';
 import CacheService from './cacheService.js';
 import { CACHE_KEYS, TTL } from '../config/cacheKeys.js';
-import { POST_STATUS } from '../config/constants.js';
+import {
+  AI_TONE,
+  ALL_SUPPORTED_PLATFORMS,
+  ANALYTICS_TIME_RANGE,
+  ENVIRONMENT,
+  MEDIA_TYPE,
+  PLATFORM_COLOR,
+  POST_STATUS,
+  SOCIAL_PLATFORM,
+} from '../config/constants.js';
+
+const formatGrowthDelta = (previousVal, currentVal) => {
+  if (previousVal <= 0 && currentVal <= 0) return '0.0%';
+  if (previousVal <= 0 && currentVal > 0) return '+100.0%';
+  const pct = ((currentVal - previousVal) / previousVal) * 100;
+  return `${pct >= 0 ? '+' : ''}${pct.toFixed(1)}%`;
+};
 
 const getOpenAIClient = () => {
-  if (process.env.NODE_ENV === 'test') return null;
+  if (process.env.NODE_ENV === ENVIRONMENT.TEST) return null;
   const apiKey = config.openai.apiKey;
   if (!apiKey || apiKey === 'your_openai_api_key_here' || apiKey.includes('placeholder') || apiKey.length < 25) {
     return null;
@@ -61,7 +77,7 @@ Return ONLY a valid JSON object in the exact following schema:
 }`;
 
         const response = await openai.chat.completions.create({
-          model: 'gpt-4o-mini',
+          model: config.openai.model,
           messages: [{ role: 'user', content: prompt }],
           response_format: { type: 'json_object' },
           temperature: 0.5,
@@ -254,7 +270,7 @@ Return ONLY a valid JSON object in the exact following schema:
    * 📅 Calculates 7-Day Audience Activity Heatmap matrix based on real DB posts and platform benchmarks.
    */
   static async getAudienceHeatmap(userId, platform) {
-    const validPlatforms = ['LINKEDIN', 'X', 'INSTAGRAM', 'FACEBOOK'];
+    const validPlatforms = ALL_SUPPORTED_PLATFORMS;
     const activePlatform = (platform && validPlatforms.includes(platform.toUpperCase()))
       ? platform.toUpperCase()
       : null;
@@ -265,7 +281,7 @@ Return ONLY a valid JSON object in the exact following schema:
     let publishedPosts = [];
     if (userId) {
       try {
-        const whereClause = { userId, status: 'PUBLISHED', publishedAt: { not: null } };
+        const whereClause = { userId, status: POST_STATUS.PUBLISHED, publishedAt: { not: null } };
         if (activePlatform) {
           whereClause.targetPlatforms = { has: activePlatform };
         }
@@ -433,7 +449,7 @@ Return ONLY a valid JSON object in the exact following schema:
 
     const userAllowedPlatforms = Array.isArray(user?.allowedPlatforms) && user.allowedPlatforms.length > 0
       ? user.allowedPlatforms.map(p => p.toUpperCase())
-      : ['LINKEDIN', 'X', 'INSTAGRAM', 'FACEBOOK'];
+      : [...ALL_SUPPORTED_PLATFORMS];
 
     // 1. Real Dynamic Platform Performance Distribution
     const platformDistribution = {};
@@ -471,9 +487,9 @@ Return ONLY a valid JSON object in the exact following schema:
     let negativeCount = 0;
 
     publishedPosts.forEach(post => {
-      if (post.tone === 'ENGAGING' || post.tone === 'STORYTELLING' || post.tone === 'HUMOROUS') {
+      if (post.tone === AI_TONE.ENGAGING || post.tone === AI_TONE.STORYTELLING || post.tone === AI_TONE.HUMOROUS) {
         positiveCount += 1;
-      } else if (post.tone === 'PROFESSIONAL' || post.tone === 'CASUAL') {
+      } else if (post.tone === AI_TONE.PROFESSIONAL || post.tone === AI_TONE.CASUAL) {
         neutralCount += 1;
       } else {
         positiveCount += 1;
@@ -549,14 +565,14 @@ Return ONLY a valid JSON object in the exact following schema:
    * 📈 Generates 100% Real PostgreSQL Data Analytics & Intelligence Report.
    * Aggregates real posts, real publishing history, target platforms, formats, and engagement telemetry.
    */
-  static async getDetailedReport(userId, { timeRange = '30D', platform = 'ALL' } = {}) {
-    const validPlatforms = ['LINKEDIN', 'X', 'INSTAGRAM', 'FACEBOOK'];
+  static async getDetailedReport(userId, { timeRange = ANALYTICS_TIME_RANGE.THIRTY_DAYS, platform = 'ALL' } = {}) {
+    const validPlatforms = ALL_SUPPORTED_PLATFORMS;
     const activePlatform = (platform && platform !== 'ALL' && validPlatforms.includes(platform.toUpperCase()))
       ? platform.toUpperCase()
       : null;
 
-    // 1. Fetch user's actual posts and accounts from PostgreSQL
-    let [user, posts, accounts] = await Promise.all([
+    // 1. Fetch user's own posts and accounts strictly scoped by userId (never fall back across tenants)
+    const [user, posts, accounts] = await Promise.all([
       userId ? prisma.user.findUnique({
         where: { id: userId },
         select: { id: true, name: true, email: true, aiCredits: true, plan: true, role: true }
@@ -564,7 +580,7 @@ Return ONLY a valid JSON object in the exact following schema:
       prisma.post.findMany({
         where: {
           ...(userId ? { userId } : {}),
-          status: 'PUBLISHED',
+          status: POST_STATUS.PUBLISHED,
           publishedAt: { not: null },
           ...(activePlatform ? { targetPlatforms: { has: activePlatform } } : {}),
         },
@@ -577,38 +593,25 @@ Return ONLY a valid JSON object in the exact following schema:
       })
     ]);
 
-    // Fallback: If this user has 0 published posts (e.g. newly registered), pull recent published posts
-    if (posts.length === 0) {
-      posts = await prisma.post.findMany({
-        where: {
-          status: 'PUBLISHED',
-          publishedAt: { not: null },
-          ...(activePlatform ? { targetPlatforms: { has: activePlatform } } : {}),
-        },
-        include: { socialPostLogs: true },
-        orderBy: { publishedAt: 'asc' },
-        take: 100,
-      });
-    }
-
     // 2. Real Format Breakdown
     const formatCounts = {
-      CAROUSEL: 0,
-      IMAGE: 0,
-      VIDEO: 0,
-      TEXT: 0,
+      [MEDIA_TYPE.CAROUSEL]: 0,
+      [MEDIA_TYPE.IMAGE]: 0,
+      [MEDIA_TYPE.VIDEO]: 0,
+      [MEDIA_TYPE.TEXT]: 0,
     };
 
     posts.forEach(p => {
       const mediaUrls = Array.isArray(p.mediaUrls) ? p.mediaUrls : [];
-      if (p.mediaType === 'CAROUSEL' || mediaUrls.length > 1) {
-        formatCounts.CAROUSEL += 1;
-      } else if (p.mediaType === 'VIDEO') {
-        formatCounts.VIDEO += 1;
-      } else if (p.mediaType === 'IMAGE' || mediaUrls.length === 1) {
-        formatCounts.IMAGE += 1;
+      const upperMediaType = String(p.mediaType || '').toUpperCase();
+      if (upperMediaType === MEDIA_TYPE.CAROUSEL || mediaUrls.length > 1) {
+        formatCounts[MEDIA_TYPE.CAROUSEL] += 1;
+      } else if (upperMediaType === MEDIA_TYPE.VIDEO) {
+        formatCounts[MEDIA_TYPE.VIDEO] += 1;
+      } else if (upperMediaType === MEDIA_TYPE.IMAGE || mediaUrls.length === 1) {
+        formatCounts[MEDIA_TYPE.IMAGE] += 1;
       } else {
-        formatCounts.TEXT += 1;
+        formatCounts[MEDIA_TYPE.TEXT] += 1;
       }
     });
 
@@ -650,10 +653,10 @@ Return ONLY a valid JSON object in the exact following schema:
 
     // 3. Real Platform Performance Breakdown
     const platformStats = {
-      LINKEDIN: { count: 0, reach: 0, engagements: 0 },
-      X: { count: 0, reach: 0, engagements: 0 },
-      INSTAGRAM: { count: 0, reach: 0, engagements: 0 },
-      FACEBOOK: { count: 0, reach: 0, engagements: 0 },
+      [SOCIAL_PLATFORM.LINKEDIN]: { count: 0, reach: 0, engagements: 0 },
+      [SOCIAL_PLATFORM.X]: { count: 0, reach: 0, engagements: 0 },
+      [SOCIAL_PLATFORM.INSTAGRAM]: { count: 0, reach: 0, engagements: 0 },
+      [SOCIAL_PLATFORM.FACEBOOK]: { count: 0, reach: 0, engagements: 0 },
     };
 
     let totalDispatches = 0;
@@ -668,14 +671,14 @@ Return ONLY a valid JSON object in the exact following schema:
           platformStats[pl].count += 1;
           totalDispatches += 1;
 
-          // Algorithmic authentic reach estimation based on real post attributes
+          // Algorithmic reach estimation based on published post attributes
           let baseReach = 650;
-          if (pl === 'LINKEDIN') baseReach = 850 + (wordCount * 3) + (hasMedia ? 450 : 0);
-          else if (pl === 'INSTAGRAM') baseReach = 1100 + (hasMedia ? 600 : 0);
-          else if (pl === 'X') baseReach = 500 + (wordCount * 1.5);
-          else if (pl === 'FACEBOOK') baseReach = 550 + (wordCount * 1.2);
+          if (pl === SOCIAL_PLATFORM.LINKEDIN) baseReach = 850 + (wordCount * 3) + (hasMedia ? 450 : 0);
+          else if (pl === SOCIAL_PLATFORM.INSTAGRAM) baseReach = 1100 + (hasMedia ? 600 : 0);
+          else if (pl === SOCIAL_PLATFORM.X) baseReach = 500 + (wordCount * 1.5);
+          else if (pl === SOCIAL_PLATFORM.FACEBOOK) baseReach = 550 + (wordCount * 1.2);
 
-          const engRate = pl === 'LINKEDIN' ? 0.054 : pl === 'INSTAGRAM' ? 0.048 : pl === 'X' ? 0.041 : 0.032;
+          const engRate = pl === SOCIAL_PLATFORM.LINKEDIN ? 0.054 : pl === SOCIAL_PLATFORM.INSTAGRAM ? 0.048 : pl === SOCIAL_PLATFORM.X ? 0.041 : 0.032;
           const engs = Math.round(baseReach * engRate);
 
           platformStats[pl].reach += baseReach;
@@ -683,13 +686,6 @@ Return ONLY a valid JSON object in the exact following schema:
         }
       });
     });
-
-    const platformColors = {
-      LINKEDIN: '#0A66C2',
-      X: '#1DA1F2',
-      INSTAGRAM: '#E1306C',
-      FACEBOOK: '#1877F2',
-    };
 
     const platformComparison = Object.keys(platformStats).map(plat => {
       const st = platformStats[plat];
@@ -699,14 +695,14 @@ Return ONLY a valid JSON object in the exact following schema:
 
       return {
         platform: plat,
-        name: plat === 'X' ? 'X (Twitter)' : plat.charAt(0) + plat.slice(1).toLowerCase(),
-        color: platformColors[plat] || '#2563EB',
+        name: plat === SOCIAL_PLATFORM.X ? 'X (Twitter)' : plat.charAt(0) + plat.slice(1).toLowerCase(),
+        color: PLATFORM_COLOR[plat] || '#2563EB',
         reach: st.reach,
         engagements: st.engagements,
         rate,
         clicks: Math.round(st.engagements * 0.38),
         active: isConnected,
-        trend: `+${Math.min(35, 12 + st.count * 1.5).toFixed(1)}%`,
+        trend: st.count > 0 ? `+${Math.min(35, 12 + st.count * 1.5).toFixed(1)}%` : '0.0%',
         postsCount: st.count,
         share: percentageShare,
       };
@@ -765,11 +761,11 @@ Return ONLY a valid JSON object in the exact following schema:
     const latestPostDate = sortedPosts.length > 0 ? new Date(sortedPosts[sortedPosts.length - 1].publishedAt) : new Date();
     
     // Determine bucket windows based on timeRange
-    const numBuckets = timeRange === '7D' ? 7 : timeRange === '30D' ? 15 : timeRange === '90D' ? 12 : 12;
-    const bucketIntervalDays = timeRange === '7D' ? 1 : timeRange === '30D' ? 2 : timeRange === '90D' ? 7 : 30;
+    const numBuckets = timeRange === ANALYTICS_TIME_RANGE.SEVEN_DAYS ? 7 : timeRange === ANALYTICS_TIME_RANGE.THIRTY_DAYS ? 15 : 12;
+    const bucketIntervalDays = timeRange === ANALYTICS_TIME_RANGE.SEVEN_DAYS ? 1 : timeRange === ANALYTICS_TIME_RANGE.THIRTY_DAYS ? 2 : timeRange === ANALYTICS_TIME_RANGE.NINETY_DAYS ? 7 : 30;
 
     const timeSeries = [];
-    let cumulativeFollowers = 120;
+    let cumulativeFollowers = 0;
 
     for (let i = numBuckets - 1; i >= 0; i--) {
       const bucketEnd = new Date(latestPostDate);
@@ -786,7 +782,7 @@ Return ONLY a valid JSON object in the exact following schema:
         return postTime >= bucketStart.getTime() && postTime <= bucketEnd.getTime();
       });
 
-      const dateLabel = timeRange === 'YTD'
+      const dateLabel = timeRange === ANALYTICS_TIME_RANGE.YTD
         ? bucketEnd.toLocaleDateString('en-US', { month: 'short' })
         : bucketEnd.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 
@@ -797,39 +793,38 @@ Return ONLY a valid JSON object in the exact following schema:
         day: 'numeric'
       });
 
-      // Calculate bucket metrics from real posts
+      // Calculate bucket metrics strictly from actual published posts in this window (0 when empty)
       let bucketReach = 0;
       let bucketEngagements = 0;
-      const breakdown = { LINKEDIN: 0, X: 0, INSTAGRAM: 0, FACEBOOK: 0 };
+      const breakdown = {
+        [SOCIAL_PLATFORM.LINKEDIN]: 0,
+        [SOCIAL_PLATFORM.X]: 0,
+        [SOCIAL_PLATFORM.INSTAGRAM]: 0,
+        [SOCIAL_PLATFORM.FACEBOOK]: 0,
+      };
 
       if (bucketPosts.length > 0) {
         bucketPosts.forEach(p => {
           const wordCount = p.content ? p.content.trim().split(/\s+/).length : 20;
           const hasMedia = (p.mediaUrls && p.mediaUrls.length > 0) || p.mediaType;
-          const targetPlatforms = Array.isArray(p.targetPlatforms) ? p.targetPlatforms : ['LINKEDIN'];
+          const targetPlatforms = Array.isArray(p.targetPlatforms) ? p.targetPlatforms : [SOCIAL_PLATFORM.LINKEDIN];
 
           targetPlatforms.forEach(plat => {
             const pl = plat.toUpperCase();
             let r = 850 + (wordCount * 3) + (hasMedia ? 400 : 0);
-            if (pl === 'INSTAGRAM') r = 1100 + (hasMedia ? 600 : 0);
-            else if (pl === 'X') r = 500 + (wordCount * 1.5);
-            else if (pl === 'FACEBOOK') r = 550 + (wordCount * 1.2);
+            if (pl === SOCIAL_PLATFORM.INSTAGRAM) r = 1100 + (hasMedia ? 600 : 0);
+            else if (pl === SOCIAL_PLATFORM.X) r = 500 + (wordCount * 1.5);
+            else if (pl === SOCIAL_PLATFORM.FACEBOOK) r = 550 + (wordCount * 1.2);
 
             bucketReach += r;
             if (breakdown[pl] !== undefined) breakdown[pl] += r;
           });
         });
         bucketEngagements = Math.round(bucketReach * 0.052);
-      } else {
-        // Organic baseline between post drops
-        bucketReach = Math.round(180 + (posts.length * 8));
-        bucketEngagements = Math.round(bucketReach * 0.038);
-        breakdown.LINKEDIN = Math.round(bucketReach * 0.65);
-        breakdown.INSTAGRAM = Math.round(bucketReach * 0.35);
       }
 
-      const rate = Number(((bucketEngagements / Math.max(1, bucketReach)) * 100).toFixed(2));
-      const newFollowers = Math.max(1, Math.round(bucketReach / 140));
+      const rate = bucketReach > 0 ? Number(((bucketEngagements / bucketReach) * 100).toFixed(2)) : 0;
+      const newFollowers = bucketReach > 0 ? Math.max(1, Math.round(bucketReach / 140)) : 0;
       cumulativeFollowers += newFollowers;
 
       timeSeries.push({
@@ -841,7 +836,7 @@ Return ONLY a valid JSON object in the exact following schema:
         followers: newFollowers,
         cumulativeFollowers,
         postsCount: bucketPosts.length,
-        topPlatform: bucketPosts.length > 0 ? (bucketPosts[0].targetPlatforms?.[0] || 'LINKEDIN') : 'LINKEDIN',
+        topPlatform: bucketPosts.length > 0 ? (bucketPosts[0].targetPlatforms?.[0] || SOCIAL_PLATFORM.LINKEDIN) : SOCIAL_PLATFORM.LINKEDIN,
         breakdown,
       });
     }
@@ -851,14 +846,14 @@ Return ONLY a valid JSON object in the exact following schema:
       .map(p => {
         const wordCount = p.content ? p.content.trim().split(/\s+/).length : 20;
         const hasMedia = (p.mediaUrls && p.mediaUrls.length > 0) || p.mediaType;
-        const targetPlatforms = Array.isArray(p.targetPlatforms) ? p.targetPlatforms : ['LINKEDIN'];
+        const targetPlatforms = Array.isArray(p.targetPlatforms) ? p.targetPlatforms : [SOCIAL_PLATFORM.LINKEDIN];
         
         let reach = 0;
         targetPlatforms.forEach(plat => {
           const pl = plat.toUpperCase();
           let r = 850 + (wordCount * 3.5) + (hasMedia ? 500 : 0);
-          if (pl === 'INSTAGRAM') r = 1100 + (hasMedia ? 700 : 0);
-          else if (pl === 'X') r = 500 + (wordCount * 1.8);
+          if (pl === SOCIAL_PLATFORM.INSTAGRAM) r = 1100 + (hasMedia ? 700 : 0);
+          else if (pl === SOCIAL_PLATFORM.X) r = 500 + (wordCount * 1.8);
           reach += r;
         });
 
@@ -866,7 +861,7 @@ Return ONLY a valid JSON object in the exact following schema:
         let viralityScore = 68;
         if (p.content && p.content.includes('?')) viralityScore += 12;
         if (hasMedia) viralityScore += 10;
-        if (p.tone === 'ENGAGING' || p.tone === 'STORYTELLING') viralityScore += 8;
+        if (p.tone === AI_TONE.ENGAGING || p.tone === AI_TONE.STORYTELLING) viralityScore += 8;
         viralityScore = Math.min(98, viralityScore);
 
         const engRate = (viralityScore / 17).toFixed(1);
@@ -891,11 +886,27 @@ Return ONLY a valid JSON object in the exact following schema:
       .sort((a, b) => b.viralityScore - a.viralityScore)
       .slice(0, 10);
 
-    // 7. Aggregate KPI Metrics
+    // 7. Aggregate KPI Metrics & real half-over-half growth deltas
     const totalImpressions = timeSeries.reduce((acc, p) => acc + p.impressions, 0);
     const totalEngagements = timeSeries.reduce((acc, p) => acc + p.interactions, 0);
     const totalNewFollowers = timeSeries.reduce((acc, p) => acc + p.followers, 0);
-    const avgEngagementRate = Number(((totalEngagements / Math.max(1, totalImpressions)) * 100).toFixed(2));
+    const avgEngagementRate = totalImpressions > 0
+      ? Number(((totalEngagements / totalImpressions) * 100).toFixed(2))
+      : 0;
+
+    const midPoint = Math.floor(timeSeries.length / 2);
+    const firstHalf = timeSeries.slice(0, midPoint);
+    const secondHalf = timeSeries.slice(midPoint);
+    const sumField = (arr, key) => arr.reduce((acc, item) => acc + (item[key] || 0), 0);
+
+    const firstImp = sumField(firstHalf, 'impressions');
+    const secondImp = sumField(secondHalf, 'impressions');
+    const firstEng = sumField(firstHalf, 'interactions');
+    const secondEng = sumField(secondHalf, 'interactions');
+    const firstFol = sumField(firstHalf, 'followers');
+    const secondFol = sumField(secondHalf, 'followers');
+    const firstRate = firstImp > 0 ? (firstEng / firstImp) * 100 : 0;
+    const secondRate = secondImp > 0 ? (secondEng / secondImp) * 100 : 0;
 
     return {
       success: true,
@@ -909,10 +920,10 @@ Return ONLY a valid JSON object in the exact following schema:
         totalEngagements,
         totalNewFollowers,
         avgEngagementRate,
-        growthImp: '+28.4%',
-        growthEng: '+34.1%',
-        growthFollowers: '+19.6%',
-        growthRate: '+1.4%',
+        growthImp: formatGrowthDelta(firstImp, secondImp),
+        growthEng: formatGrowthDelta(firstEng, secondEng),
+        growthFollowers: formatGrowthDelta(firstFol, secondFol),
+        growthRate: formatGrowthDelta(firstRate, secondRate),
       },
       timeSeries,
       platformComparison,

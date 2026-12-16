@@ -1,6 +1,7 @@
 import axios from 'axios';
 import SocialAdapter from './socialAdapter.js';
 import config from '../../config/env.js';
+import { MEDIA_TYPE, TOKEN_REFRESH_CONFIG } from '../../config/constants.js';
 import logger from '../../utils/logger.js';
 
 export class FacebookAdapter extends SocialAdapter {
@@ -29,7 +30,7 @@ export class FacebookAdapter extends SocialAdapter {
       return {
         accessToken: `mock_fb_page_token_${Date.now()}`,
         refreshToken: `mock_fb_user_token_${Date.now()}`,
-        expiresIn: 5184000,
+        expiresIn: TOKEN_REFRESH_CONFIG.LONG_LIVED_EXPIRES_IN_SEC,
         platformAccountId: `fb_page_${Date.now()}`,
         username: `postPilot`,
       };
@@ -141,13 +142,72 @@ export class FacebookAdapter extends SocialAdapter {
       return {
         accessToken: targetAccessToken,
         refreshToken: userAccessToken,
-        expiresIn: 60 * 24 * 60 * 60, // ~60 days
+        expiresIn: TOKEN_REFRESH_CONFIG.LONG_LIVED_EXPIRES_IN_SEC,
         accounts: accountsList,
         platformAccountId: targetAccountId,
         username: targetAccountName,
       };
     } catch (error) {
       logger.error(`[FacebookAdapter] Token Exchange Error: ${error.response?.data?.error?.message || error.message}`);
+      throw error;
+    }
+  }
+
+  /**
+   * Refresh long-lived Facebook User / Page Access Token via fb_exchange_token.
+   */
+  async refreshToken({ accessToken, refreshToken, appId, appSecret, platformAccountId }) {
+    const tokenToExchange = refreshToken || accessToken;
+    if (!tokenToExchange || tokenToExchange.startsWith('mock_') || (accessToken && accessToken.startsWith('mock_'))) {
+      return {
+        accessToken: `mock_fb_refreshed_${Date.now()}`,
+        refreshToken: `mock_fb_user_refreshed_${Date.now()}`,
+        expiresIn: TOKEN_REFRESH_CONFIG.LONG_LIVED_EXPIRES_IN_SEC,
+      };
+    }
+
+    const fbAppId = appId || config.social.facebook.appId;
+    const fbAppSecret = appSecret || config.social.facebook.appSecret;
+
+    try {
+      const response = await axios.get(`${config.social.facebook.graphBaseUrl}/oauth/access_token`, {
+        params: {
+          grant_type: 'fb_exchange_token',
+          client_id: fbAppId,
+          client_secret: fbAppSecret,
+          fb_exchange_token: tokenToExchange,
+        },
+      });
+
+      const newUserToken = response.data.access_token;
+      let resolvedAccessToken = refreshToken && accessToken && accessToken !== refreshToken
+        ? accessToken
+        : newUserToken;
+
+      if (platformAccountId && newUserToken) {
+        try {
+          const pagesRes = await axios.get(`${config.social.facebook.graphBaseUrl}/me/accounts`, {
+            params: {
+              access_token: newUserToken,
+              fields: 'id,access_token',
+            },
+          });
+          const matchedPage = (pagesRes.data?.data || []).find((p) => p.id === platformAccountId);
+          if (matchedPage?.access_token) {
+            resolvedAccessToken = matchedPage.access_token;
+          }
+        } catch (pageErr) {
+          logger.warn(`[FacebookAdapter] Could not re-resolve Page token during refresh: ${pageErr.message}`);
+        }
+      }
+
+      return {
+        accessToken: resolvedAccessToken,
+        refreshToken: newUserToken,
+        expiresIn: response.data.expires_in || TOKEN_REFRESH_CONFIG.LONG_LIVED_EXPIRES_IN_SEC,
+      };
+    } catch (error) {
+      logger.error(`[FacebookAdapter] Token Refresh Error: ${error.response?.data?.error?.message || error.message}`);
       throw error;
     }
   }
@@ -179,7 +239,7 @@ export class FacebookAdapter extends SocialAdapter {
       let response;
 
       if (mediaUrl) {
-        const isVideo = mediaType === 'VIDEO' || mediaUrl.toLowerCase().endsWith('.mp4') || mediaUrl.includes('/video/upload/');
+        const isVideo = mediaType === MEDIA_TYPE.VIDEO || mediaUrl.toLowerCase().endsWith('.mp4') || mediaUrl.includes('/video/upload/');
 
         if (isVideo) {
           // Video upload endpoint: POST /{page_id}/videos

@@ -1,6 +1,7 @@
 import { prisma } from '../config/db.js';
 import CacheService from './cacheService.js';
 import { CACHE_KEYS, TTL } from '../config/cacheKeys.js';
+import { ensureAccountActiveOrDeactivate } from './auth/tokenManager.js';
 
 /**
  * SocialAccountService (Single Responsibility: Social account database operations with Cache-Aside pattern)
@@ -91,6 +92,7 @@ export class SocialAccountService {
           platformAccountId: true,
           isPremium: true,
           isActive: true,
+          refreshToken: true,
           expiresAt: true,
           createdAt: true,
         },
@@ -98,26 +100,42 @@ export class SocialAccountService {
     );
 
     const now = Date.now();
-    let hasExpiredAccounts = false;
+    let hasExpiredOrRefreshed = false;
+    const activeAccounts = [];
 
-    const validatedAccounts = (accounts || []).map((acc) => {
+    for (const acc of accounts || []) {
+      const { refreshToken, ...safeAccount } = acc;
       const isExpired = acc.expiresAt && new Date(acc.expiresAt).getTime() <= now;
-      if (isExpired) {
-        hasExpiredAccounts = true;
-        prisma.socialAccount.update({
-          where: { id: acc.id },
-          data: { isActive: false },
-        }).catch(() => {});
-        return { ...acc, isActive: false, status: 'EXPIRED' };
-      }
-      return acc;
-    });
 
-    if (hasExpiredAccounts) {
+      if (!isExpired) {
+        activeAccounts.push(safeAccount);
+        continue;
+      }
+
+      hasExpiredOrRefreshed = true;
+      const { isActive, refreshed } = await ensureAccountActiveOrDeactivate(acc, userId);
+
+      if (isActive) {
+        if (refreshed) {
+          const updated = await prisma.socialAccount.findUnique({
+            where: { id: acc.id },
+            select: { expiresAt: true },
+          }).catch(() => null);
+          activeAccounts.push({
+            ...safeAccount,
+            expiresAt: updated?.expiresAt || safeAccount.expiresAt,
+          });
+        } else {
+          activeAccounts.push(safeAccount);
+        }
+      }
+    }
+
+    if (hasExpiredOrRefreshed) {
       await CacheService.del(CACHE_KEYS.USER_SOCIAL_ACCOUNTS(userId)).catch(() => {});
     }
 
-    return validatedAccounts.filter((acc) => acc.isActive);
+    return activeAccounts;
   }
 
   /**

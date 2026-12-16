@@ -101,8 +101,8 @@ describe('⚡ Virality Intelligence & Dashboard Unit Tests', () => {
       assert.strictEqual(responseData.formats.length, 4);
     });
 
-    test('Funnel endpoint returns calculated conversion metrics', async () => {
-      const req = { user: { id: 'test-user' } };
+    test('Funnel endpoint returns zeroed conversion metrics when user has zero published posts', async () => {
+      const req = { user: { id: 'non-existent-funnel-user' } };
       let responseData = null;
       const res = {
         status: (code) => {
@@ -114,8 +114,19 @@ describe('⚡ Virality Intelligence & Dashboard Unit Tests', () => {
       };
       await DashboardController.getFunnel(req, res, () => {});
       assert.strictEqual(responseData.success, true);
-      assert.ok(responseData.funnel.totalReach > 0);
-      assert.ok(responseData.funnel.leadsCaptured > 0);
+      assert.strictEqual(responseData.funnel.totalReach, 0);
+      assert.strictEqual(responseData.funnel.leadsCaptured, 0);
+      assert.strictEqual(responseData.funnel.estimatedRevenue, '$0');
+    });
+
+    test('Detailed report stays tenant-isolated and zeroed for user with zero published posts', async () => {
+      const report = await AnalyticsService.getDetailedReport('non-existent-analytics-user');
+      assert.strictEqual(report.success, true);
+      assert.strictEqual(report.totalPostsAnalyzed, 0);
+      assert.strictEqual(report.summary.totalImpressions, 0);
+      assert.strictEqual(report.summary.totalNewFollowers, 0);
+      assert.strictEqual(report.summary.growthImp, '0.0%');
+      assert.deepStrictEqual(report.topPosts, []);
     });
   });
 

@@ -3,6 +3,7 @@ import CloudinaryUploadStrategy from './cloudinaryStrategy.js';
 import LocalStorageUploadStrategy from './localStorageStrategy.js';
 import LocalSimulationUploadStrategy from './simulationStrategy.js';
 import logger from '../../utils/logger.js';
+import { TARGET_PLATFORM } from '../../config/constants.js';
 
 /**
  * ResilientUploader
@@ -31,7 +32,7 @@ export class ResilientUploader {
    * @param {String} mimeType 
    * @returns {Promise<Object>} Strategy upload result containing fileUrl
    */
-  async upload(fileBuffer, fileName, mimeType, targetPlatform = 'instagram_feed') {
+  async upload(fileBuffer, fileName, mimeType, targetPlatform = TARGET_PLATFORM.INSTAGRAM_FEED) {
     logger.info(`[ResilientUploader] Starting resilient upload process for: ${fileName} (Target Platform: ${targetPlatform})`);
 
     let lastError = null;

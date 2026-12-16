@@ -1,23 +1,33 @@
 import { prisma } from '../config/db.js';
 import { getValidAccessToken } from '../services/auth/tokenManager.js';
+import { SOCIAL_PLATFORM, TOKEN_REFRESH_CONFIG } from '../config/constants.js';
 import logger from '../utils/logger.js';
 
 /**
- * Proactive Daily Token Refresh Job
- * Scans active social accounts and refreshes tokens expiring within 7 days,
- * ensuring Autopilot accounts stay connected continuously.
+ * Proactive Token Refresh Job
+ * Scans active social accounts (both short-lived 2h X tokens and long-lived 60d tokens)
+ * and refreshes tokens before or immediately upon expiry so Autopilot accounts stay connected.
  */
 export async function refreshExpiringTokens() {
-  logger.info('[TokenRefreshJob] 🔄 Scanning for social account tokens expiring within 7 days...');
-  const sevenDaysFromNow = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+  logger.info('[TokenRefreshJob] 🔄 Scanning for expiring social account tokens...');
+  const now = Date.now();
+  const shortLivedThreshold = new Date(now + TOKEN_REFRESH_CONFIG.SHORT_LIVED_LOOKAHEAD_MS);
+  const longLivedThreshold = new Date(now + TOKEN_REFRESH_CONFIG.LONG_LIVED_LOOKAHEAD_MS);
 
   try {
     const expiringAccounts = await prisma.socialAccount.findMany({
       where: {
         isActive: true,
-        expiresAt: {
-          lte: sevenDaysFromNow,
-        },
+        OR: [
+          {
+            platform: SOCIAL_PLATFORM.X,
+            expiresAt: { lte: shortLivedThreshold },
+          },
+          {
+            platform: { not: SOCIAL_PLATFORM.X },
+            expiresAt: { lte: longLivedThreshold },
+          },
+        ],
       },
     });
 
@@ -31,7 +41,7 @@ export async function refreshExpiringTokens() {
 
     for (const acc of expiringAccounts) {
       try {
-        await getValidAccessToken(acc.userId, acc.platform);
+        await getValidAccessToken(acc.userId, acc.platform, acc.id);
         successCount++;
         logger.info(`[TokenRefreshJob] 🚀 Successfully refreshed token for User "${acc.userId}" (${acc.platform}).`);
       } catch (err) {

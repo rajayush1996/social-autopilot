@@ -3,7 +3,7 @@ import logger from '../utils/logger.js';
 import AnalyticsService from '../services/analyticsService.js';
 import { generatePostContent } from '../services/aiService.js';
 import { PostService } from '../services/postService.js';
-import { POST_STATUS } from '../config/constants.js';
+import { AI_TONE, MEDIA_TYPE, POST_STATUS, SOCIAL_PLATFORM } from '../config/constants.js';
 
 export class DashboardController {
   /**
@@ -58,7 +58,7 @@ export class DashboardController {
 
         posts.forEach(p => {
           const mediaCount = Array.isArray(p.mediaUrls) ? p.mediaUrls.length : 0;
-          if (p.mediaType === 'video') reelsCount++;
+          if (String(p.mediaType || '').toUpperCase() === MEDIA_TYPE.VIDEO) reelsCount++;
           else if (mediaCount > 1) carouselCount++;
           else if (mediaCount === 1) singleImageCount++;
           else textCount++;
@@ -126,7 +126,7 @@ export class DashboardController {
         where: { userId, status: POST_STATUS.PUBLISHED },
       });
 
-      const totalReach = Math.max(publishedCount * 1250, 4500);
+      const totalReach = publishedCount > 0 ? publishedCount * 1250 : 0;
       const engagements = Math.round(totalReach * 0.048);
       const leads = Math.round(engagements * 0.18);
       const conversions = Math.round(leads * 0.2);
@@ -155,7 +155,7 @@ export class DashboardController {
   static async omniGenerate(req, res, next) {
     try {
       const userId = req.user.id;
-      const { prompt, platform = 'LINKEDIN', count = 3 } = req.body;
+      const { prompt, platform = SOCIAL_PLATFORM.LINKEDIN, count = 3 } = req.body;
 
       if (!prompt || !prompt.trim()) {
         return res.status(400).json({ success: false, message: 'Prompt is required' });
@@ -165,7 +165,7 @@ export class DashboardController {
       const mainResult = await generatePostContent({
         topic: prompt,
         platforms: [platform],
-        tone: 'ENGAGING',
+        tone: AI_TONE.ENGAGING,
         userId,
       });
 

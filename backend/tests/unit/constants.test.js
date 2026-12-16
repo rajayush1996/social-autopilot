@@ -4,11 +4,19 @@ import {
   ENVIRONMENT,
   QUEUE_DRIVER,
   MEDIA_TYPE,
+  ANALYTICS_TIME_RANGE,
   DISCONNECT_REASON,
+  ACCOUNT_STATUS_ACTION,
+  HEALTH_STATUS,
+  NOTIFICATION_TYPE,
+  FEATURE_KEY,
+  TOKEN_REFRESH_CONFIG,
   USER_ROLE,
   ADMIN_ROLES,
   POST_STATUS,
   SOCIAL_PLATFORM,
+  PLATFORM_COLOR,
+  UPLOAD_CONFIG,
   SOCIAL_POST_STATUS,
   AI_TONE,
   QUEUE_CONFIG,
@@ -32,11 +40,39 @@ describe('Constants Module Unit Tests', () => {
 
     assert.strictEqual(MEDIA_TYPE.IMAGE, 'IMAGE');
     assert.strictEqual(MEDIA_TYPE.VIDEO, 'VIDEO');
+    assert.strictEqual(MEDIA_TYPE.CAROUSEL, 'CAROUSEL');
+    assert.strictEqual(MEDIA_TYPE.TEXT, 'TEXT');
     assert.ok(Object.isFrozen(MEDIA_TYPE), 'MEDIA_TYPE should be frozen');
+
+    assert.strictEqual(ANALYTICS_TIME_RANGE.THIRTY_DAYS, '30D');
+    assert.ok(Object.isFrozen(ANALYTICS_TIME_RANGE), 'ANALYTICS_TIME_RANGE should be frozen');
+
+    assert.ok(!UPLOAD_CONFIG.ALLOWED_MIME_TYPES.includes('image/svg+xml'), 'SVG uploads should be disallowed');
+    assert.ok(Object.isFrozen(UPLOAD_CONFIG.ALLOWED_MIME_TYPES), 'ALLOWED_MIME_TYPES should be frozen');
+    assert.ok(Object.isFrozen(PLATFORM_COLOR), 'PLATFORM_COLOR should be frozen');
 
     assert.strictEqual(DISCONNECT_REASON.TOKEN_INVALID, 'TOKEN_INVALID');
     assert.strictEqual(DISCONNECT_REASON.TOKEN_EXPIRED, 'TOKEN_EXPIRED');
     assert.ok(Object.isFrozen(DISCONNECT_REASON), 'DISCONNECT_REASON should be frozen');
+
+    assert.strictEqual(ACCOUNT_STATUS_ACTION.CONNECTED, 'CONNECTED');
+    assert.strictEqual(ACCOUNT_STATUS_ACTION.DISCONNECTED, 'DISCONNECTED');
+    assert.ok(Object.isFrozen(ACCOUNT_STATUS_ACTION), 'ACCOUNT_STATUS_ACTION should be frozen');
+
+    assert.strictEqual(HEALTH_STATUS.UP, 'UP');
+    assert.strictEqual(HEALTH_STATUS.DEGRADED, 'DEGRADED');
+    assert.strictEqual(HEALTH_STATUS.DISABLED, 'DISABLED');
+    assert.ok(Object.isFrozen(HEALTH_STATUS), 'HEALTH_STATUS should be frozen');
+
+    assert.strictEqual(FEATURE_KEY.SCHEDULING_DISPATCHER, 'scheduling-dispatcher');
+    assert.ok(Object.isFrozen(FEATURE_KEY), 'FEATURE_KEY should be frozen');
+
+    assert.strictEqual(TOKEN_REFRESH_CONFIG.JOB_INTERVAL_MS, 30 * 60 * 1000);
+    assert.strictEqual(TOKEN_REFRESH_CONFIG.SHORT_LIVED_LOOKAHEAD_MS, 45 * 60 * 1000);
+    assert.ok(Object.isFrozen(TOKEN_REFRESH_CONFIG), 'TOKEN_REFRESH_CONFIG should be frozen');
+
+    assert.strictEqual(NOTIFICATION_TYPE.WARNING, 'warning');
+    assert.ok(Object.isFrozen(NOTIFICATION_TYPE), 'NOTIFICATION_TYPE should be frozen');
   });
 
   it('should export immutable USER_ROLE and ADMIN_ROLES flags', () => {

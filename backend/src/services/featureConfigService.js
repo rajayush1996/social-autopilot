@@ -1,5 +1,5 @@
 import { prisma } from '../config/db.js';
-import { ACTIVE_LIVE_PLATFORMS, SUPER_ADMIN_PLATFORMS } from '../config/constants.js';
+import { ACTIVE_LIVE_PLATFORMS, FEATURE_KEY, SUPER_ADMIN_PLATFORMS } from '../config/constants.js';
 
 /**
  * FeatureConfigService (Single Responsibility: Manage dynamic plan features & premium flags)
@@ -44,7 +44,7 @@ export class FeatureConfigService {
    */
   static async listFeatureConfigs() {
     // Seed default settings if database is empty
-    const defaults = ['autopilot', 'media-upload', 'ai-generate', 'scheduling-dispatcher'];
+    const defaults = ['autopilot', 'media-upload', 'ai-generate', FEATURE_KEY.SCHEDULING_DISPATCHER];
     
     for (const f of defaults) {
       await this.getFeatureConfig(f);

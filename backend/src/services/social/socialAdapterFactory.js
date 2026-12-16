@@ -2,6 +2,7 @@ import InstagramAdapter from './instagramService.js';
 import LinkedinAdapter from './linkedinService.js';
 import XAdapter from './xService.js';
 import FacebookAdapter from './facebookService.js';
+import { SOCIAL_PLATFORM } from '../../config/constants.js';
 
 /**
  * SocialAdapterFactory (Creational Design Pattern)
@@ -22,17 +23,17 @@ export class SocialAdapterFactory {
     const platformUpper = platform.toUpperCase();
 
     switch (platformUpper) {
-      case 'INSTAGRAM':
+      case SOCIAL_PLATFORM.INSTAGRAM:
         return InstagramAdapter; // Using singleton default export
 
-      case 'LINKEDIN':
+      case SOCIAL_PLATFORM.LINKEDIN:
         return LinkedinAdapter; // Using singleton default export
 
-      case 'X':
+      case SOCIAL_PLATFORM.X:
       case 'TWITTER':
         return XAdapter; // Using singleton default export
 
-      case 'FACEBOOK':
+      case SOCIAL_PLATFORM.FACEBOOK:
         return new FacebookAdapter();
 
       default:

@@ -1,5 +1,12 @@
 import { prisma } from '../../config/db.js';
 import config from '../../config/env.js';
+import {
+  ACCOUNT_STATUS_ACTION,
+  DISCONNECT_REASON,
+  NOTIFICATION_TYPE,
+  SOCIAL_PLATFORM,
+  TOKEN_REFRESH_CONFIG,
+} from '../../config/constants.js';
 import logger from '../../utils/logger.js';
 import SocialAdapterFactory from '../social/socialAdapterFactory.js';
 import { encrypt, decrypt } from '../../utils/encryption.js';
@@ -10,21 +17,81 @@ import { CACHE_KEYS } from '../../config/cacheKeys.js';
 import emailService from '../emailService.js';
 
 /**
+ * Atomically mark an expired/invalid social account inactive, clear cache, notify client via socket, and alert user.
+ */
+export async function deactivateExpiredAccount({
+  account,
+  userId,
+  platform,
+  reason = DISCONNECT_REASON.TOKEN_EXPIRED,
+  errMessage = '',
+}) {
+  const platformUpper = (platform || account?.platform || '').toUpperCase();
+
+  try {
+    const updateRes = await prisma.socialAccount.updateMany({
+      where: { id: account.id, isActive: true },
+      data: { isActive: false },
+    });
+
+    await CacheService.del(CACHE_KEYS.USER_SOCIAL_ACCOUNTS(userId)).catch(() => {});
+
+    socketManager.emitAccountStatusChange({
+      userId,
+      platform: platformUpper,
+      action: ACCOUNT_STATUS_ACTION.DISCONNECTED,
+      connected: false,
+      reason,
+    });
+
+    // Only emit notification + transactional email on the first transition from active -> inactive
+    if (!updateRes || updateRes.count === 0) {
+      return;
+    }
+
+    await NotificationService.createNotification({
+      userId,
+      title: `${platformUpper} Session Expired`,
+      message: `Your ${platformUpper} account session has expired. Please reconnect your account to resume publishing.`,
+      type: NOTIFICATION_TYPE.WARNING,
+    }).catch(() => {});
+
+    if (errMessage) {
+      const user = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { id: true, email: true, name: true },
+      }).catch(() => null);
+
+      if (user && user.email) {
+        emailService.sendAccountDisconnectedEmail({
+          userId: user.id,
+          userEmail: user.email,
+          userName: user.name,
+          platform: platformUpper,
+          reason: errMessage,
+        }).catch((emailErr) => logger.warn(`[TokenManager] Failed to dispatch disconnect email: ${emailErr.message}`));
+      }
+    }
+  } catch (dbErr) {
+    logger.warn(`[TokenManager] Failed to auto-deactivate expired account ${account?.id}: ${dbErr.message}`);
+  }
+}
+
+/**
  * Validates, refreshes (if needed), and returns a valid decrypted access token for the specified user and platform.
  * 
  * @param {String} userId - User ID
- * @param {String} platform - PLATFORM (INSTAGRAM, LINKEDIN, X)
+ * @param {String} platform - PLATFORM (INSTAGRAM, LINKEDIN, X, FACEBOOK)
+ * @param {String|null} accountId - Optional specific socialAccount ID
  * @returns {Promise<String>} Valid decrypted access token
  */
-export async function getValidAccessToken(userId, platform) {
+export async function getValidAccessToken(userId, platform, accountId = null) {
   const platformUpper = platform.toUpperCase();
 
   const account = await prisma.socialAccount.findFirst({
-    where: {
-      userId,
-      platform: platformUpper,
-      isActive: true,
-    },
+    where: accountId
+      ? { id: accountId, userId, isActive: true }
+      : { userId, platform: platformUpper, isActive: true },
   });
 
   if (!account) {
@@ -40,9 +107,9 @@ export async function getValidAccessToken(userId, platform) {
     throw new Error(`Your ${platformUpper} authorization has expired or is invalid. Please go to Accounts and reconnect your ${platformUpper} account.`);
   }
 
-  // Check if token is expired or expires within the next 5 minutes (300 seconds)
+  // Check if token is expired or expires within the configured proactive buffer
   const isExpired = account.expiresAt
-    ? new Date(account.expiresAt).getTime() - Date.now() < 5 * 60 * 1000
+    ? new Date(account.expiresAt).getTime() - Date.now() < TOKEN_REFRESH_CONFIG.EXPIRY_BUFFER_MS
     : false;
 
   // Mock token handling bypasses actual refreshing
@@ -63,14 +130,22 @@ export async function getValidAccessToken(userId, platform) {
   try {
     const adapter = SocialAdapterFactory.getAdapter(platformUpper);
 
-    if (platformUpper === 'INSTAGRAM') {
+    if (platformUpper === SOCIAL_PLATFORM.INSTAGRAM) {
       refreshedData = await adapter.refreshToken({ accessToken: decryptedAccessToken });
+    } else if (platformUpper === SOCIAL_PLATFORM.FACEBOOK) {
+      refreshedData = await adapter.refreshToken({
+        accessToken: decryptedAccessToken,
+        refreshToken: decryptedRefreshToken,
+        appId: config.social.facebook.appId,
+        appSecret: config.social.facebook.appSecret,
+        platformAccountId: account.platformAccountId,
+      });
     } else {
       if (!decryptedRefreshToken) {
         throw new Error(`Refresh token is missing for ${platformUpper} account.`);
       }
 
-      const clientParams = platformUpper === 'LINKEDIN'
+      const clientParams = platformUpper === SOCIAL_PLATFORM.LINKEDIN
         ? { clientId: config.social.linkedin.clientId, clientSecret: config.social.linkedin.clientSecret }
         : { clientId: config.social.x.clientId, clientSecret: config.social.x.clientSecret };
 
@@ -102,55 +177,53 @@ export async function getValidAccessToken(userId, platform) {
       },
     });
 
+    await CacheService.del(CACHE_KEYS.USER_SOCIAL_ACCOUNTS(userId)).catch(() => {});
+
     return refreshedData.accessToken;
   } catch (err) {
     logger.error(`[TokenManager] Failed to refresh token for ${platformUpper}: ${err.message}`);
 
-    // Auto-Disconnect logic: Mark account as inactive in DB, clear Redis cache, and emit WebSocket & Notification
-    try {
-      await prisma.socialAccount.update({
-        where: { id: account.id },
-        data: { isActive: false },
-      });
-
-      await CacheService.del(CACHE_KEYS.USER_SOCIAL_ACCOUNTS(userId)).catch(() => {});
-
-      socketManager.emitAccountStatusChange({
-        userId,
-        platform: platformUpper,
-        action: 'DISCONNECTED',
-        connected: false,
-        reason: 'TOKEN_EXPIRED',
-      });
-
-      await NotificationService.createNotification({
-        userId,
-        title: `${platformUpper} Session Expired`,
-        message: `Your ${platformUpper} account session has expired. Please reconnect your account to resume publishing.`,
-        type: 'warning',
-      }).catch(() => {});
-
-      // Dispatch urgent transactional email alert
-      const user = await prisma.user.findUnique({
-        where: { id: userId },
-        select: { id: true, email: true, name: true },
-      }).catch(() => null);
-
-      if (user && user.email) {
-        emailService.sendAccountDisconnectedEmail({
-          userId: user.id,
-          userEmail: user.email,
-          userName: user.name,
-          platform: platformUpper,
-          reason: err.message,
-        }).catch((emailErr) => logger.warn(`[TokenManager] Failed to dispatch disconnect email: ${emailErr.message}`));
-      }
-    } catch (dbErr) {
-      logger.warn(`[TokenManager] Failed to auto-deactivate expired account ${account.id}: ${dbErr.message}`);
-    }
+    await deactivateExpiredAccount({
+      account,
+      userId,
+      platform: platformUpper,
+      reason: DISCONNECT_REASON.TOKEN_EXPIRED,
+      errMessage: err.message,
+    });
 
     throw new Error(`Your ${platformUpper} session has expired (${err.message}). Account has been automatically disconnected. Please reconnect.`);
   }
+}
+
+/**
+ * Ensures an expired account is either silently refreshed (if a refresh token is supported) or cleanly deactivated.
+ */
+export async function ensureAccountActiveOrDeactivate(account, userId) {
+  if (!account) return { isActive: false, refreshed: false };
+
+  const isExpired = account.expiresAt && new Date(account.expiresAt).getTime() <= Date.now();
+  if (!isExpired) return { isActive: true, refreshed: false };
+
+  const platformUpper = (account.platform || '').toUpperCase();
+  const canTryRefresh = Boolean(account.refreshToken) && platformUpper !== SOCIAL_PLATFORM.INSTAGRAM;
+
+  if (canTryRefresh) {
+    try {
+      await getValidAccessToken(userId, platformUpper, account.id);
+      return { isActive: true, refreshed: true };
+    } catch {
+      return { isActive: false, refreshed: false };
+    }
+  }
+
+  await deactivateExpiredAccount({
+    account,
+    userId,
+    platform: platformUpper,
+    reason: DISCONNECT_REASON.TOKEN_EXPIRED,
+  });
+
+  return { isActive: false, refreshed: false };
 }
 
 export default getValidAccessToken;

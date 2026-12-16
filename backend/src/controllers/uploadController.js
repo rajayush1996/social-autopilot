@@ -3,6 +3,7 @@ import logger from '../utils/logger.js';
 import { catchAsync, successResponse } from '../utils/responseHandler.js';
 import { ApiError } from '../utils/ApiError.js';
 import { HttpStatus } from '../utils/httpStatus.js';
+import { TARGET_PLATFORM } from '../config/constants.js';
 
 /**
  * Controller: Handle file upload (Image / Video) via Multer, routing through
@@ -18,7 +19,7 @@ export const uploadFile = catchAsync(async (req, res) => {
   logger.info(`[UploadController] Initiating resilient upload sequence for: ${file.originalname}`);
 
   try {
-    const targetPlatform = req.body.targetPlatform || req.body.platform || 'instagram_feed';
+    const targetPlatform = req.body.targetPlatform || req.body.platform || TARGET_PLATFORM.INSTAGRAM_FEED;
     // Run the upload via Strategy and Fallback/Failover Pattern with compression
     const uploadResult = await defaultUploader.upload(file.buffer, file.originalname, file.mimetype, targetPlatform);
 

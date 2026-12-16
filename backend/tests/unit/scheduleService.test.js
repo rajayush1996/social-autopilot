@@ -1,6 +1,8 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert';
-import ScheduleService from '../../src/services/scheduleService.js';
+import ScheduleService, { SCHEDULER_FEATURE_KEY } from '../../src/services/scheduleService.js';
+import FeatureConfigService from '../../src/services/featureConfigService.js';
+import { FEATURE_KEY } from '../../src/config/constants.js';
 
 describe('ScheduleService Unit Tests', () => {
   test('isDispatcherEnabledByAdmin returns boolean', async () => {
@@ -10,6 +12,34 @@ describe('ScheduleService Unit Tests', () => {
     } catch (err) {
       // In test environment without active DB, fallback check
       assert.ok(true);
+    }
+  });
+
+  test('isDispatcherEnabledByAdmin respects Admin disable flag without resetting it', async () => {
+    const originalGet = FeatureConfigService.getFeatureConfig;
+    const originalSet = FeatureConfigService.setFeatureConfig;
+    let setCalled = false;
+
+    FeatureConfigService.getFeatureConfig = async (key) => {
+      assert.strictEqual(key, SCHEDULER_FEATURE_KEY);
+      assert.strictEqual(key, FEATURE_KEY.SCHEDULING_DISPATCHER);
+      return { feature: key, isPremium: true };
+    };
+    FeatureConfigService.setFeatureConfig = async () => {
+      setCalled = true;
+    };
+
+    try {
+      const disabledResult = await ScheduleService.isDispatcherEnabledByAdmin();
+      assert.strictEqual(disabledResult, false);
+      assert.strictEqual(setCalled, false);
+
+      FeatureConfigService.getFeatureConfig = async (key) => ({ feature: key, isPremium: false });
+      const enabledResult = await ScheduleService.isDispatcherEnabledByAdmin();
+      assert.strictEqual(enabledResult, true);
+    } finally {
+      FeatureConfigService.getFeatureConfig = originalGet;
+      FeatureConfigService.setFeatureConfig = originalSet;
     }
   });
 

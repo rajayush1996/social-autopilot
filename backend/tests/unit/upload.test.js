@@ -5,6 +5,7 @@ import LocalSimulationUploadStrategy from '../../src/services/upload/simulationS
 import CloudinaryUploadStrategy from '../../src/services/upload/cloudinaryStrategy.js';
 import R2UploadStrategy from '../../src/services/upload/r2Strategy.js';
 import UploadStrategyFactory from '../../src/services/upload/uploadStrategyFactory.js';
+import { UPLOAD_CONFIG } from '../../src/config/constants.js';
 
 describe('Resilient Upload Strategy Pattern Unit Tests', () => {
   it('should instantiate Cloudflare R2 strategy via UploadStrategyFactory', () => {
@@ -38,6 +39,13 @@ describe('Resilient Upload Strategy Pattern Unit Tests', () => {
 
     const result = await uploader.upload(mockBuffer, 'clip.mp4', 'video/mp4');
     assert.strictEqual(result.mediaType, 'VIDEO');
+  });
+
+  it('should whitelist safe raster and video MIME types and disallow SVG XSS', () => {
+    assert.ok(UPLOAD_CONFIG.ALLOWED_MIME_TYPES.includes('image/png'));
+    assert.ok(UPLOAD_CONFIG.ALLOWED_MIME_TYPES.includes('video/mp4'));
+    assert.strictEqual(UPLOAD_CONFIG.ALLOWED_MIME_TYPES.includes('image/svg+xml'), false);
+    assert.strictEqual(UPLOAD_CONFIG.ROUTE_MAX_FILE_SIZE_BYTES, 50 * 1024 * 1024);
   });
 });
 
