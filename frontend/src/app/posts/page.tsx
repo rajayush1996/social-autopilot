@@ -2,13 +2,13 @@
 
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { 
-  Calendar, 
-  Trash2, 
-  Clock, 
+import Link from 'next/link';
+import {
+  Calendar,
+  Trash2,
+  Clock,
   Info,
   CalendarDays,
-  XCircle,
   AlertCircle,
   RefreshCw,
   Edit3,
@@ -21,11 +21,13 @@ import {
   MessageSquare,
   Share2,
   Eye,
-  TrendingUp,
   Sparkles,
   ExternalLink,
   Image as ImageIcon,
   Upload,
+  Search,
+  List,
+  Plus,
 } from 'lucide-react';
 import ApiService from '@/services/apiService';
 import CONFIG from '@/config';
@@ -76,12 +78,25 @@ function parsePostContent(contentStr: string): { isJson: boolean; map: Record<st
   try {
     const parsed = JSON.parse(contentStr);
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      return { isJson: true, map: parsed, text: '' };
+      const cleanMap: Record<string, string> = {};
+      Object.entries(parsed).forEach(([k, v]) => {
+        if (!k.startsWith('_') && typeof v === 'string') {
+          cleanMap[k] = v;
+        }
+      });
+      return { isJson: true, map: cleanMap, text: '' };
     }
   } catch (e) {
     // plain text
   }
   return { isJson: false, map: {}, text: contentStr };
+}
+
+function getPostPreviewText(contentStr: string): string {
+  const parsed = parsePostContent(contentStr);
+  if (!parsed.isJson) return parsed.text;
+  const firstVal = Object.values(parsed.map).find((v) => v && v.trim().length > 0);
+  return firstVal || contentStr;
 }
 
 function toLocalDatetimeInputString(dateInput: string | Date | undefined | null): string {
@@ -100,6 +115,8 @@ function toLocalDatetimeInputString(dateInput: string | Date | undefined | null)
 export default function PostsPage() {
   const [posts, setPosts] = useState<Post[]>([]);
   const [loading, setLoading] = useState(true);
+  const [viewMode, setViewMode] = useState<'LIST' | 'CALENDAR'>('LIST');
+  const [searchQuery, setSearchQuery] = useState('');
   const [filterTab, setFilterTab] = useState<'ALL' | 'SCHEDULED' | 'PUBLISHED' | 'DRAFT' | 'CANCELLED' | 'FAILED'>('ALL');
   const [selectedPlatformFilter, setSelectedPlatformFilter] = useState<'ALL' | 'LINKEDIN' | 'INSTAGRAM' | 'X' | 'FACEBOOK'>('ALL');
   const [allowedPlatforms, setAllowedPlatforms] = useState<string[]>([...DEFAULT_ALLOWED_PLATFORMS]);
@@ -328,7 +345,7 @@ export default function PostsPage() {
     }
   };
 
-  const filteredPosts = posts.filter(post => {
+  const filteredPosts = posts.filter((post) => {
     let statusMatch = true;
     if (filterTab === 'ALL') statusMatch = true;
     else if (filterTab === 'SCHEDULED') statusMatch = post.status === 'SCHEDULED' || post.status === 'PUBLISHING';
@@ -343,37 +360,33 @@ export default function PostsPage() {
       platformMatch = post.targetPlatforms?.includes(selectedPlatformFilter as any);
     }
 
-    return statusMatch && platformMatch;
+    let searchMatch = true;
+    if (searchQuery.trim()) {
+      const q = searchQuery.trim().toLowerCase();
+      const preview = getPostPreviewText(post.content || '').toLowerCase();
+      searchMatch = preview.includes(q) || post.id.toLowerCase().includes(q);
+    }
+
+    return statusMatch && platformMatch && searchMatch;
   });
 
   const getPostFormatBadge = (post: Post) => {
-    let textToAnalyze = post.content || '';
-    try {
-      if (textToAnalyze.trim().startsWith('{')) {
-        const parsed = JSON.parse(textToAnalyze);
-        textToAnalyze = parsed.INSTAGRAM || parsed.LINKEDIN || parsed.FACEBOOK || parsed.X || parsed.content || textToAnalyze;
-      }
-    } catch (e) {}
-
+    const textToAnalyze = getPostPreviewText(post.content || '');
     const formatProp = (post as any).formatStyle || (post as any).format;
     const isExplicitCarousel = formatProp && ['CAROUSEL', 'SLIDES', 'SLIDE_BY_SLIDE'].includes(String(formatProp).toUpperCase());
     const slides = parseCarouselSlides(textToAnalyze);
-    const isCarouselContent = slides.length > 1 || /(?:SLIDE|Slide|\bSlide\b)\s*\d+/i.test(textToAnalyze) || /(?:📌|key takeaway|takeaways|\b1\.\s+|\b2\.\s+)/i.test(textToAnalyze);
+    const isCarouselContent = slides.length > 1 || /(?:SLIDE|Slide|\bSlide\b)\s*\d+/i.test(textToAnalyze);
 
     if (isExplicitCarousel || isCarouselContent) {
-      const countLabel = slides.length > 1 ? `${slides.length} Slides` : 'Multi-Slide';
+      const countLabel = slides.length > 1 ? `${slides.length} slides` : 'Carousel';
       return (
-        <span className="text-[10px] font-extrabold px-2.5 py-0.5 rounded-lg bg-[#2563EB]/10 text-[#2563EB] border border-[#2563EB]/20 flex items-center gap-1 shadow-sm">
-          <span>🎠 Carousel Slide Deck ({countLabel})</span>
+        <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-[#2563EB]/10 text-[#2563EB]">
+          {countLabel}
         </span>
       );
     }
 
-    return (
-      <span className="text-[10px] font-extrabold px-2.5 py-0.5 rounded-lg bg-[var(--bg-input)] text-[var(--text-secondary)] border border-[var(--border-color)] flex items-center gap-1">
-        <span>📝 Standard Post</span>
-      </span>
-    );
+    return null;
   };
 
   const getPlatformIcon = (platform: string) => {
@@ -395,383 +408,445 @@ export default function PostsPage() {
     );
   }
 
+  // Group posts by date for Calendar view
+  const groupedByDate = filteredPosts.reduce<Record<string, Post[]>>((acc, post) => {
+    const rawDate = post.scheduledAt || post.publishedAt || post.createdAt;
+    const d = rawDate ? new Date(rawDate) : new Date();
+    const key = isNaN(d.getTime())
+      ? 'Unscheduled'
+      : d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+    if (!acc[key]) acc[key] = [];
+    acc[key].push(post);
+    return acc;
+  }, {});
+
   return (
-    <div className="space-y-6 sm:space-y-8 pb-12 animate-fadeIn w-full max-w-full 2xl:max-w-[1600px] mx-auto relative">
-      {/* Header */}
-      <div>
-        <h1 className="text-3xl font-extrabold text-[var(--text-primary)] tracking-tight">
-          Queue & Post History
-        </h1>
-        <p className="text-[var(--text-secondary)] mt-1 text-sm font-medium">
-          Review, inspect, or cancel delayed background post tasks and execution logs.
-        </p>
-      </div>
+    <div className="space-y-5 pb-8 animate-fadeIn w-full max-w-full 2xl:max-w-[1600px] mx-auto relative">
+      {/* Crisp Studio Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[var(--border-color)]">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-extrabold text-[var(--text-primary)] tracking-tight">
+            Posts
+          </h1>
+          <p className="text-[var(--text-secondary)] mt-0.5 text-xs sm:text-sm font-medium">
+            Review upcoming, draft, published, and failed posts across channels.
+          </p>
+        </div>
 
-      {/* Tabs list */}
-      <div className="flex border-b border-[var(--border-color)] gap-6 overflow-x-auto">
-        {(['ALL', 'SCHEDULED', 'PUBLISHED', 'DRAFT', 'CANCELLED', 'FAILED'] as const).map(tab => (
-          <button
-            key={tab}
-            onClick={() => setFilterTab(tab)}
-            className={`pb-3 text-xs font-bold uppercase tracking-wider relative transition-all duration-200 cursor-pointer ${
-              filterTab === tab ? 'text-[#2563EB] dark:text-[#60A5FA] font-extrabold' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-            }`}
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          <div className="inline-flex p-1 bg-[var(--bg-card)] border border-[var(--border-color)] rounded-xl gap-1">
+            <button
+              type="button"
+              onClick={() => setViewMode('LIST')}
+              className={`min-h-[36px] px-3 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors ${
+                viewMode === 'LIST'
+                  ? 'bg-[#2563EB] text-white shadow-xs'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              <List className="w-3.5 h-3.5" />
+              <span>List</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('CALENDAR')}
+              className={`min-h-[36px] px-3 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors ${
+                viewMode === 'CALENDAR'
+                  ? 'bg-[#2563EB] text-white shadow-xs'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              <Calendar className="w-3.5 h-3.5" />
+              <span>Calendar</span>
+            </button>
+          </div>
+
+          <Link
+            href="/composer"
+            className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#2563EB] hover:bg-blue-600 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs"
           >
-            {tab}
-            {filterTab === tab && (
-              <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#2563EB] rounded-t-full" />
+            <Plus className="w-4 h-4" />
+            <span>New Post</span>
+          </Link>
+        </div>
+      </div>
+
+      {/* Search & Sticky Filter Bar */}
+      <div className="sticky top-0 z-10 -mx-1 px-1 py-2 bg-[var(--bg-app)]/95 backdrop-blur-md space-y-3">
+        <div className="flex flex-col sm:flex-row gap-2.5 sm:items-center justify-between">
+          <div className="relative flex-1 max-w-md">
+            <Search className="w-4 h-4 text-[var(--text-secondary)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search posts or ID..."
+              className="w-full min-h-[42px] pl-10 pr-8 bg-[var(--bg-card)] border border-[var(--border-color)] rounded-xl text-base md:text-sm text-[var(--text-primary)] focus:outline-none focus:border-[#2563EB]"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Clear search"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
             )}
-          </button>
-        ))}
-      </div>
+          </div>
 
-      {/* Channel Switcher Buttons */}
-      <div className="flex flex-wrap items-center gap-2 pt-1">
-        <span className="text-[11px] font-extrabold text-[var(--text-secondary)] uppercase tracking-wider mr-1">Channel Filter:</span>
-        {(() => {
-          const postPlatformSet = new Set(
-            posts.flatMap((p) => (Array.isArray(p.targetPlatforms) ? p.targetPlatforms : [])).map((plat) => String(plat).toUpperCase())
-          );
-          const effectiveFilterPlatforms = Array.from(
-            new Set([...allowedPlatforms, ...Array.from(postPlatformSet)])
-          );
-
-          return [
-            { key: 'ALL', label: '🌐 All Channels' },
-            { key: 'LINKEDIN', label: '💼 LinkedIn' },
-            { key: 'INSTAGRAM', label: '📸 Instagram' },
-            { key: 'X', label: '🐦 X (Twitter)' },
-            { key: 'FACEBOOK', label: '📘 Facebook' },
-          ]
-            .filter((c) => c.key === 'ALL' || effectiveFilterPlatforms.includes(c.key))
-            .map(({ key, label }) => {
-              const isSelected = selectedPlatformFilter === key;
-              const count = key === 'ALL' 
-                ? posts.length 
-                : posts.filter(p => p.targetPlatforms?.includes(key as any)).length;
-              
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setSelectedPlatformFilter(key as any)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer border ${
-                    isSelected
-                      ? 'bg-[#2563EB] text-white border-[#2563EB] shadow-xs'
-                      : 'bg-[var(--bg-card)] text-[var(--text-secondary)] border-[var(--border-color)] hover:border-[#2563EB]/40'
-                  }`}
-                >
-                  <span>{label}</span>
-                  <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono ${
-                    isSelected ? 'bg-white/20 text-white' : 'bg-[var(--bg-input)] text-[var(--text-secondary)]'
-                  }`}>
-                    {count}
-                  </span>
-                </button>
+          {/* Channel Filter Pills */}
+          <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none pb-0.5">
+            {(() => {
+              const postPlatformSet = new Set(
+                posts.flatMap((p) => (Array.isArray(p.targetPlatforms) ? p.targetPlatforms : [])).map((plat) => String(plat).toUpperCase())
               );
-            });
-        })()}
+              const effectiveFilterPlatforms = Array.from(
+                new Set([...allowedPlatforms, ...Array.from(postPlatformSet)])
+              );
+
+              return [
+                { key: 'ALL', label: 'All' },
+                { key: 'LINKEDIN', label: 'LinkedIn' },
+                { key: 'INSTAGRAM', label: 'Instagram' },
+                { key: 'X', label: 'X' },
+                { key: 'FACEBOOK', label: 'Facebook' },
+              ]
+                .filter((c) => c.key === 'ALL' || effectiveFilterPlatforms.includes(c.key))
+                .map(({ key, label }) => {
+                  const isSelected = selectedPlatformFilter === key;
+                  const count = key === 'ALL'
+                    ? posts.length
+                    : posts.filter((p) => p.targetPlatforms?.includes(key as any)).length;
+
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setSelectedPlatformFilter(key as any)}
+                      className={`min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer border whitespace-nowrap shrink-0 ${
+                        isSelected
+                          ? 'bg-[#2563EB] text-white border-[#2563EB] shadow-xs'
+                          : 'bg-[var(--bg-card)] text-[var(--text-secondary)] border-[var(--border-color)] hover:border-[#2563EB]/40'
+                      }`}
+                    >
+                      <span>{label}</span>
+                      <span className={`text-[10px] px-1.5 rounded-full font-mono ${
+                        isSelected ? 'bg-white/20 text-white' : 'bg-[var(--bg-input)] text-[var(--text-secondary)]'
+                      }`}>
+                        {count}
+                      </span>
+                    </button>
+                  );
+                });
+            })()}
+          </div>
+        </div>
+
+        {/* Status Tabs */}
+        <div className="flex border-b border-[var(--border-color)] gap-5 overflow-x-auto scrollbar-none">
+          {([
+            { id: 'ALL', label: 'All' },
+            { id: 'SCHEDULED', label: 'Upcoming' },
+            { id: 'PUBLISHED', label: 'Published' },
+            { id: 'DRAFT', label: 'Drafts' },
+            { id: 'FAILED', label: 'Failed' },
+            { id: 'CANCELLED', label: 'Cancelled' },
+          ] as const).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setFilterTab(tab.id)}
+              className={`min-h-[38px] pb-2.5 text-xs font-bold relative transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                filterTab === tab.id ? 'text-[#2563EB] dark:text-[#60A5FA]' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              {tab.label}
+              {filterTab === tab.id && (
+                <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#2563EB] rounded-t-full" />
+              )}
+            </button>
+          ))}
+        </div>
       </div>
 
-      {/* Grid of posts */}
+      {/* Posts Content */}
       {filteredPosts.length === 0 ? (
-        <div className="text-center py-20 border border-dashed border-[var(--border-color)] rounded-2xl">
-          <CalendarDays className="h-12 w-12 text-[var(--text-secondary)] mx-auto mb-2" />
-          <p className="text-[var(--text-primary)] font-bold text-sm">No posts found</p>
-          <span className="text-xs text-[var(--text-secondary)]">There are no records in the queue matching this tab category.</span>
+        <div className="text-center py-16 border border-dashed border-[var(--border-color)] rounded-2xl bg-[var(--bg-card)] space-y-3">
+          <CalendarDays className="h-10 w-10 text-[var(--text-secondary)] mx-auto opacity-60" />
+          <div className="space-y-1">
+            <p className="text-[var(--text-primary)] font-bold text-sm">No matching posts</p>
+            <p className="text-xs text-[var(--text-secondary)]">
+              {searchQuery ? 'Try clearing your search or switching filters.' : 'Create a new post to start building your queue.'}
+            </p>
+          </div>
+          <Link
+            href="/composer"
+            className="inline-flex min-h-[40px] items-center gap-1.5 px-4 py-2 rounded-xl bg-[#2563EB] hover:bg-blue-600 text-white text-xs font-bold"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Create Post</span>
+          </Link>
+        </div>
+      ) : viewMode === 'CALENDAR' ? (
+        <div className="space-y-5">
+          {Object.entries(groupedByDate).map(([dateHeading, dayPosts]) => (
+            <div key={dateHeading} className="space-y-2.5">
+              <div className="flex items-center justify-between px-1">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)] flex items-center gap-1.5">
+                  <Calendar className="w-3.5 h-3.5 text-[#2563EB]" />
+                  <span>{dateHeading}</span>
+                </h3>
+                <span className="text-[11px] font-semibold text-[var(--text-secondary)]">
+                  {dayPosts.length} {dayPosts.length === 1 ? 'post' : 'posts'}
+                </span>
+              </div>
+
+              <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl divide-y divide-[var(--border-color)] shadow-xs overflow-hidden">
+                {dayPosts.map((post) => {
+                  const preview = getPostPreviewText(post.content || '');
+                  const statusDot =
+                    post.status === 'PUBLISHED'
+                      ? 'bg-emerald-500'
+                      : post.status === 'FAILED'
+                      ? 'bg-rose-500'
+                      : post.status === 'SCHEDULED'
+                      ? 'bg-[#2563EB]'
+                      : 'bg-amber-500';
+                  return (
+                    <button
+                      key={post.id}
+                      type="button"
+                      onClick={() => setSelectedPost(post)}
+                      className="w-full min-h-[56px] p-4 flex items-center justify-between gap-3 hover:bg-[var(--bg-input)]/50 transition-colors text-left cursor-pointer"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className={`w-2 h-2 rounded-full shrink-0 ${statusDot}`} />
+                        <div className="min-w-0">
+                          <p className="text-xs sm:text-sm font-semibold text-[var(--text-primary)] truncate">
+                            {preview || 'Untitled post'}
+                          </p>
+                          <div className="flex items-center gap-2 mt-0.5 text-[11px] text-[var(--text-secondary)]">
+                            <span>{post.status}</span>
+                            <span>·</span>
+                            <span>{post.targetPlatforms.join(', ')}</span>
+                          </div>
+                        </div>
+                      </div>
+                      <span className="text-xs font-mono text-[var(--text-secondary)] shrink-0">
+                        {post.scheduledAt
+                          ? new Date(post.scheduledAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                          : post.publishedAt
+                          ? new Date(post.publishedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                          : 'Draft'}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          {filteredPosts.map(post => (
-            <div
-              key={post.id}
-              onClick={() => setSelectedPost(post)}
-              className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-5 cursor-pointer flex flex-col justify-between shadow-sm transition-all duration-200 hover:border-[#2563EB]/40"
-            >
-              <div>
-                {/* Post Card Header */}
-                <div className="flex items-center justify-between mb-3.5 gap-2">
-                  {/* Status & Post ID Badge Row */}
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className={`text-xs font-bold px-2.5 py-0.5 rounded-md border uppercase tracking-wider ${
-                      post.status === 'PUBLISHED'
-                        ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
-                        : post.status === 'PUBLISHING'
-                        ? 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20 animate-pulse font-extrabold'
-                        : post.status === 'FAILED'
-                        ? 'bg-rose-500/10 text-rose-400 border-rose-500/20'
-                        : post.status === 'CANCELLED'
-                        ? 'bg-slate-850 text-slate-400 border-slate-700'
-                        : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
-                    }`}>
-                      {post.status}
-                    </span>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {filteredPosts.map((post) => {
+            const previewText = getPostPreviewText(post.content || '');
+            const statusColor =
+              post.status === 'PUBLISHED'
+                ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
+                : post.status === 'PUBLISHING'
+                ? 'bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 border-cyan-500/20 animate-pulse'
+                : post.status === 'FAILED'
+                ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20'
+                : post.status === 'CANCELLED'
+                ? 'bg-[var(--bg-input)] text-[var(--text-secondary)] border-[var(--border-color)]'
+                : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20';
 
-                    {/* Post ID Chip with 1-Click Copy */}
+            return (
+              <div
+                key={post.id}
+                onClick={() => setSelectedPost(post)}
+                className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-4 sm:p-5 cursor-pointer flex flex-col justify-between shadow-xs transition-all hover:border-[#2563EB]/40"
+              >
+                <div>
+                  {/* Card Header */}
+                  <div className="flex items-center justify-between mb-3 gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-md border uppercase tracking-wider ${statusColor}`}>
+                        {post.status}
+                      </span>
+                      {getPostFormatBadge(post)}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          navigator.clipboard.writeText(post.id);
+                          toast.success(`Copied ID: ${post.id.slice(0, 8)}`);
+                        }}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[var(--bg-input)] hover:bg-[#2563EB]/10 border border-[var(--border-color)] text-[11px] font-mono text-[var(--text-secondary)] hover:text-[#2563EB] cursor-pointer"
+                        title={`Post ID: ${post.id}`}
+                      >
+                        <Hash className="w-3 h-3 text-[#2563EB]" />
+                        <span>{post.id.slice(0, 8)}</span>
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      {post.targetPlatforms.map((plt) => (
+                        <div key={plt} className="p-1.5 bg-[var(--bg-input)] border border-[var(--border-color)] rounded-lg flex items-center justify-center">
+                          {getPlatformIcon(plt)}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Content & Thumbnail */}
+                  <div className="flex gap-3.5">
+                    <div className="flex-1 min-w-0 space-y-2">
+                      {editingPostId === post.id ? (
+                        <div className="space-y-2 bg-[var(--bg-input)] p-3 rounded-xl border border-[#2563EB]" onClick={(e) => e.stopPropagation()}>
+                          <textarea
+                            rows={4}
+                            value={editingContent}
+                            onChange={(e) => setEditingContent(e.target.value)}
+                            className="w-full bg-[var(--bg-card)] border border-[var(--border-color)] rounded-xl p-2.5 text-base md:text-xs text-[var(--text-primary)] focus:outline-none focus:border-[#2563EB] resize-none leading-relaxed"
+                            placeholder="Edit post content..."
+                          />
+                          <div className="flex items-center gap-2 justify-end">
+                            <button
+                              type="button"
+                              onClick={(e) => { e.stopPropagation(); setEditingPostId(null); }}
+                              className="min-h-[36px] px-3 py-1.5 rounded-lg bg-[var(--bg-card)] border border-[var(--border-color)] text-xs font-bold text-[var(--text-secondary)] cursor-pointer"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => handleSavePostEdit(e, post.id)}
+                              disabled={savingPostId === post.id}
+                              className="min-h-[36px] px-3.5 py-1.5 rounded-lg bg-[#2563EB] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                            >
+                              {savingPostId === post.id ? 'Saving...' : 'Save'}
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <>
+                          <p className="text-xs sm:text-sm text-[var(--text-primary)] line-clamp-3 leading-relaxed">
+                            {previewText}
+                          </p>
+                          <div className="flex items-center justify-between gap-2 pt-1 flex-wrap">
+                            <span className="text-[11px] text-[var(--text-secondary)] font-medium flex items-center gap-1">
+                              <Clock className="h-3.5 w-3.5" />
+                              {post.scheduledAt ? formatDateTime(post.scheduledAt) : post.publishedAt ? formatDateTime(post.publishedAt) : 'Draft'}
+                            </span>
+
+                            {(post.status === 'SCHEDULED' || post.status === 'DRAFT') && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setEditingPostId(post.id);
+                                  setEditingContent(post.content);
+                                }}
+                                className="min-h-[32px] flex items-center gap-1 text-[11px] font-bold text-[#2563EB] hover:underline bg-[#2563EB]/10 px-2.5 py-1 rounded-lg cursor-pointer"
+                              >
+                                <Edit3 className="h-3 w-3" />
+                                <span>Edit</span>
+                              </button>
+                            )}
+                          </div>
+                        </>
+                      )}
+                    </div>
+
+                    {post.mediaUrls && post.mediaUrls.length > 0 && (
+                      <div className="w-20 h-20 rounded-xl overflow-hidden border border-[var(--border-color)] bg-[var(--bg-input)] shrink-0">
+                        {post.mediaType === 'VIDEO' ? (
+                          <video src={post.mediaUrls[0]} muted className="w-full h-full object-cover" />
+                        ) : (
+                          <img src={post.mediaUrls[0]} alt="Attachment" className="w-full h-full object-cover" />
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Card Footer Actions */}
+                {post.status === 'PUBLISHED' && (
+                  <div className="mt-4 pt-3 border-t border-[var(--border-color)] flex items-center justify-between">
                     <button
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        navigator.clipboard.writeText(post.id);
-                        toast.success(`Copied Post ID: ${post.id.slice(0, 8)}...`);
+                        setSelectedPost(post);
                       }}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[var(--bg-input)] hover:bg-[#2563EB]/10 border border-[var(--border-color)] hover:border-[#2563EB]/30 text-[11px] font-mono text-[var(--text-secondary)] hover:text-[#2563EB] transition-all cursor-pointer shadow-2xs"
-                      title={`Post ID: ${post.id} (Click to copy)`}
+                      className="text-xs text-emerald-600 dark:text-emerald-400 hover:underline font-bold flex items-center gap-1.5 cursor-pointer"
                     >
-                      <Hash className="w-3 h-3 text-[#2563EB]" />
-                      <span>{post.id.slice(0, 8)}</span>
-                      <Copy className="w-2.5 h-2.5 opacity-60" />
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      <span>View Logs & Metrics</span>
                     </button>
                   </div>
+                )}
 
-                  {/* Platforms list */}
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    {post.targetPlatforms.map(plt => (
-                      <div key={plt} className="p-1 bg-[var(--bg-input)] border border-[var(--border-color)] rounded-lg flex items-center justify-center">
-                        {getPlatformIcon(plt)}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Content snippet & media thumbnail / Inline Editor */}
-                <div className="flex gap-4">
-                  <div className="flex-1 space-y-2">
-                    {/* Rich Metadata Badges Row */}
-                    <div className="flex flex-wrap items-center gap-1.5 my-1">
-                      {/* Format Style / Post Type Badge */}
-                      {getPostFormatBadge(post)}
-
-                      {/* Tone Badge */}
-                      {post.tone && (
-                        <span className="text-xs font-extrabold px-2.5 py-1 rounded-lg bg-[#2563EB]/10 text-[#2563EB] border border-[#2563EB]/25 flex items-center gap-1 capitalize">
-                          <span>🎯 {post.tone.toLowerCase()}</span>
+                {(post.status === 'FAILED' || post.status === 'PARTIALLY_PUBLISHED' || post.status === 'DRAFT' || post.status === 'SCHEDULED') && (
+                  <div className="mt-4 pt-3 border-t border-[var(--border-color)] flex items-center justify-between gap-2 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedPost(post);
+                      }}
+                      className="text-xs text-[var(--text-secondary)] hover:text-[#2563EB] font-bold flex items-center gap-1 cursor-pointer"
+                    >
+                      <Info className="h-3.5 w-3.5" />
+                      <span>Details</span>
+                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={(e) => handleCancelSchedule(e, post.id)}
+                        disabled={cancellingId === post.id}
+                        className="min-h-[36px] flex items-center gap-1 px-3 py-1.5 bg-[var(--bg-input)] hover:bg-rose-500/10 border border-[var(--border-color)] hover:border-rose-500/30 text-[var(--text-secondary)] hover:text-rose-500 rounded-xl text-xs font-bold cursor-pointer disabled:opacity-50"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        <span>{cancellingId === post.id ? '...' : post.status === 'SCHEDULED' ? 'Cancel' : 'Delete'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => handleRetryPost(e, post.id)}
+                        disabled={retryingId === post.id}
+                        className="min-h-[36px] flex items-center gap-1.5 px-3 py-1.5 bg-[#2563EB] hover:bg-blue-600 text-white rounded-xl text-xs font-bold shadow-xs cursor-pointer disabled:opacity-50"
+                      >
+                        <RefreshCw className={`h-3.5 w-3.5 ${retryingId === post.id ? 'animate-spin' : ''}`} />
+                        <span>
+                          {retryingId === post.id
+                            ? 'Running...'
+                            : post.status === 'FAILED' || post.status === 'PARTIALLY_PUBLISHED'
+                            ? 'Retry'
+                            : 'Publish Now'}
                         </span>
-                      )}
-
-                      {/* AI Generated Badge */}
-                      {post.aiGenerated ? (
-                        <span className="text-xs font-extrabold px-2.5 py-1 rounded-lg bg-cyan-500/10 text-cyan-500 border border-cyan-500/20 flex items-center gap-1">
-                          <span>✨ AI Generated</span>
-                        </span>
-                      ) : (
-                        <span className="text-xs font-extrabold px-2.5 py-1 rounded-lg bg-[var(--bg-input)] text-[var(--text-secondary)] border border-[var(--border-color)] flex items-center gap-1">
-                          <span>✍️ Creator Input</span>
-                        </span>
-                      )}
+                      </button>
                     </div>
-
-                    {editingPostId === post.id ? (
-                      <div className="space-y-2 bg-[var(--bg-input)] p-3 rounded-2xl border border-[#2563EB]" onClick={(e) => e.stopPropagation()}>
-                        <textarea
-                          rows={4}
-                          value={editingContent}
-                          onChange={(e) => setEditingContent(e.target.value)}
-                          className="w-full bg-[var(--bg-card)] border border-[var(--border-color)] rounded-xl p-2.5 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[#2563EB] resize-none font-sans leading-relaxed"
-                          placeholder="Edit post content..."
-                        />
-                        <div className="flex items-center gap-2 justify-end">
-                          <button
-                            type="button"
-                            onClick={(e) => { e.stopPropagation(); setEditingPostId(null); }}
-                            className="btn btn-secondary px-3.5 py-1.5 text-xs font-semibold"
-                          >
-                            Cancel
-                          </button>
-                          <button
-                            type="button"
-                            onClick={(e) => handleSavePostEdit(e, post.id)}
-                            disabled={savingPostId === post.id}
-                            className="btn btn-primary px-3.5 py-1.5 text-xs font-semibold"
-                          >
-                            {savingPostId === post.id ? 'Saving...' : 'Save Content'}
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
-                      <>
-                        <p className="text-xs text-[var(--text-primary)] line-clamp-3 leading-relaxed font-sans">{post.content}</p>
-                        <div className="flex items-center justify-between pt-1">
-                          <span className="text-[10px] text-[var(--text-secondary)] font-semibold uppercase flex items-center gap-1">
-                            <Clock className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
-                            {post.scheduledAt ? `${formatDateTime(post.scheduledAt)}` : 'Published Immediate'}
-                          </span>
-                          
-                          {(post.status === 'SCHEDULED' || post.status === 'DRAFT') && (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setEditingPostId(post.id);
-                                setEditingContent(post.content);
-                              }}
-                              className="flex items-center gap-1 text-[10px] font-bold text-[#2563EB] hover:underline bg-[#2563EB]/10 border border-[#2563EB]/20 px-2.5 py-1 rounded-lg transition-all cursor-pointer shadow-sm"
-                              title="Edit pending post content"
-                            >
-                              <Edit3 className="h-3 w-3" /> Edit Post Content
-                            </button>
-                          )}
-                        </div>
-                      </>
-                    )}
                   </div>
-
-                  {post.mediaUrls && post.mediaUrls.length > 0 && (
-                    <div className="w-20 h-20 rounded-xl overflow-hidden border border-[var(--border-color)] bg-[var(--bg-input)] shrink-0">
-                      {post.mediaType === 'VIDEO' ? (
-                        <video src={post.mediaUrls[0]} muted className="w-full h-full object-cover" />
-                      ) : (
-                        <img src={post.mediaUrls[0]} alt="Media attachment thumbnail" className="w-full h-full object-cover" />
-                      )}
-                    </div>
-                  )}
-                </div>
+                )}
               </div>
-
-              {/* Quick action buttons for published posts */}
-              {post.status === 'PUBLISHED' && (
-                <div className="mt-4 pt-3.5 border-t border-[var(--border-color)] flex items-center justify-between">
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setSelectedPost(post);
-                    }}
-                    className="text-[11px] text-emerald-500 hover:underline font-extrabold flex items-center gap-1 cursor-pointer"
-                  >
-                    <CheckCircle2 className="h-3.5 w-3.5" /> View Publication Logs ↗
-                  </button>
-                  <span className="text-[10px] text-[var(--text-secondary)] font-semibold">
-                    {post.publishedAt ? formatDateTime(post.publishedAt) : 'Live'}
-                  </span>
-                </div>
-              )}
-
-              {/* Quick action buttons for failed posts */}
-              {(post.status === 'FAILED' || post.status === 'PARTIALLY_PUBLISHED') && (
-                <div className="mt-4 pt-3.5 border-t border-[var(--border-color)] flex items-center justify-between gap-2 flex-wrap">
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setSelectedPost(post);
-                    }}
-                    className="text-[11px] text-rose-500 hover:underline font-extrabold flex items-center gap-1 cursor-pointer"
-                  >
-                    <AlertCircle className="h-3.5 w-3.5" /> Inspect Error Logs ↗
-                  </button>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={(e) => handleCancelSchedule(e, post.id)}
-                      disabled={cancellingId === post.id}
-                      className="flex items-center gap-1 px-2.5 py-1.5 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-500 rounded-xl text-[10px] font-bold transition-all active:scale-95 cursor-pointer disabled:opacity-50"
-                      title="Cancel and remove this failed post"
-                    >
-                      <Trash2 className="h-3 w-3" />
-                      {cancellingId === post.id ? 'Cancelling...' : 'Cancel'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={(e) => handleRetryPost(e, post.id)}
-                      disabled={retryingId === post.id}
-                      className="flex items-center gap-1.5 px-3 py-1.5 bg-[#2563EB] hover:bg-blue-600 text-white rounded-xl text-[10px] font-extrabold transition-all shadow-md active:scale-95 cursor-pointer disabled:opacity-50"
-                    >
-                      <RefreshCw className={`h-3 w-3 ${retryingId === post.id ? 'animate-spin' : ''}`} />
-                      {retryingId === post.id ? 'Re-queuing...' : 'Retry / Republish'}
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* Quick action button for draft posts */}
-              {post.status === 'DRAFT' && (
-                <div className="mt-4 pt-3.5 border-t border-[var(--border-color)] flex items-center justify-between gap-2 flex-wrap">
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setSelectedPost(post);
-                    }}
-                    className="text-[11px] text-amber-500 hover:underline font-extrabold flex items-center gap-1 cursor-pointer"
-                  >
-                    <Edit3 className="h-3.5 w-3.5" /> Draft Details ↗
-                  </button>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={(e) => handleCancelSchedule(e, post.id)}
-                      disabled={cancellingId === post.id}
-                      className="flex items-center gap-1 px-2.5 py-1.5 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-500 rounded-xl text-[10px] font-bold transition-all cursor-pointer disabled:opacity-50"
-                      title="Delete this draft"
-                    >
-                      <Trash2 className="h-3 w-3" />
-                      {cancellingId === post.id ? 'Deleting...' : 'Delete'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={(e) => handleRetryPost(e, post.id)}
-                      disabled={retryingId === post.id}
-                      className="flex items-center gap-1.5 px-3 py-1.5 bg-[#2563EB] hover:bg-blue-600 text-white rounded-xl text-[10px] font-extrabold transition-all shadow-md active:scale-95 cursor-pointer disabled:opacity-50"
-                    >
-                      <RefreshCw className={`h-3 w-3 ${retryingId === post.id ? 'animate-spin' : ''}`} />
-                      {retryingId === post.id ? 'Publishing...' : '🚀 Publish Now'}
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* Quick action button for scheduled posts */}
-              {post.status === 'SCHEDULED' && (
-                <div className="mt-4 pt-3.5 border-t border-[var(--border-color)] flex items-center justify-between gap-2 flex-wrap">
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setSelectedPost(post);
-                    }}
-                    className="text-[11px] text-[#2563EB] hover:underline font-extrabold flex items-center gap-1 cursor-pointer"
-                  >
-                    <Info className="h-3.5 w-3.5" /> View Details & Logs ↗
-                  </button>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={(e) => handleCancelSchedule(e, post.id)}
-                      disabled={cancellingId === post.id}
-                      className="flex items-center gap-1 px-3 py-1.5 bg-[var(--bg-input)] hover:bg-rose-500/10 border border-[var(--border-color)] hover:border-rose-500/30 text-[var(--text-secondary)] hover:text-rose-500 rounded-lg text-[10px] font-bold transition-all duration-300 disabled:opacity-50 cursor-pointer"
-                    >
-                      <Trash2 className="h-3 w-3" />
-                      {cancellingId === post.id ? 'Cancelling...' : 'Cancel Queue'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={(e) => handleRetryPost(e, post.id)}
-                      disabled={retryingId === post.id}
-                      className="flex items-center gap-1.5 px-3 py-1.5 bg-[#2563EB] hover:bg-blue-600 text-white rounded-xl text-[10px] font-extrabold transition-all shadow-md active:scale-95 cursor-pointer disabled:opacity-50"
-                    >
-                      <RefreshCw className={`h-3 w-3 ${retryingId === post.id ? 'animate-spin' : ''}`} />
-                      {retryingId === post.id ? 'Publishing...' : '🚀 Publish Now'}
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
-      {/* Details drawer/modal side panel rendered via Portal to sit above all Navbars/Headers */}
-      {selectedPost && typeof document !== 'undefined' && createPortal(
-        <div 
+      {/* Details Inspector: Bottom Sheet on Mobile, Side Drawer on Desktop */}
+      {selectedPost && portalMounted && createPortal(
+        <div
           onClick={(e) => { if (e.target === e.currentTarget) setSelectedPost(null); }}
-          className="fixed inset-0 w-screen h-screen min-h-screen z-[99999] bg-black/70 backdrop-blur-sm flex items-stretch justify-end animate-fadeIn cursor-pointer"
-          style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, width: '100vw', height: '100vh' }}
+          className="fixed inset-0 z-[99999] bg-black/60 backdrop-blur-xs flex items-end sm:items-stretch justify-end animate-fadeIn cursor-pointer"
         >
-          <div 
+          <div
             onClick={(e) => e.stopPropagation()}
-            className="bg-[var(--bg-card)] h-full w-full max-w-xl border-l border-[var(--border-color)] p-6 md:p-8 flex flex-col justify-between shadow-2xl overflow-y-auto cursor-default z-[100000] relative"
+            className="bg-[var(--bg-card)] h-[90dvh] sm:h-full w-full sm:max-w-xl rounded-t-3xl sm:rounded-none border-t sm:border-t-0 sm:border-l border-[var(--border-color)] p-5 sm:p-7 pb-safe flex flex-col justify-between shadow-2xl overflow-y-auto cursor-default z-[100000] relative"
           >
+            <div className="w-10 h-1 rounded-full bg-[var(--border-color)] mx-auto mb-3 sm:hidden shrink-0" />
               <div className="space-y-6">
                 {/* Drawer Header */}
                 <div className="flex items-center justify-between pb-4 border-b border-[var(--border-color)]">
@@ -807,14 +882,14 @@ export default function PostsPage() {
                     </div>
                   </div>
 
-                  {/* 🌟 FIX: Updated Clean Close Button based on theme variables */}
                   <button
                     type="button"
                     onClick={() => setSelectedPost(null)}
-                    className="h-8 w-8 rounded-xl bg-[var(--bg-input)] hover:bg-rose-500/10 border border-[var(--border-color)] hover:border-rose-500/30 text-[var(--text-primary)] hover:text-rose-500 transition-all cursor-pointer flex items-center justify-center group shadow-xs"
+                    aria-label="Close post details"
+                    className="h-10 w-10 rounded-xl bg-[var(--bg-input)] hover:bg-rose-500/10 border border-[var(--border-color)] hover:border-rose-500/30 text-[var(--text-primary)] hover:text-rose-500 transition-all cursor-pointer flex items-center justify-center shrink-0"
                     title="Close details"
                   >
-                    <X className="h-4 w-4 transition-transform group-hover:scale-110" />
+                    <X className="h-4 w-4" />
                   </button>
                 </div>
 
@@ -835,17 +910,17 @@ export default function PostsPage() {
                 <div className="grid grid-cols-2 gap-3">
                   {/* Tone Badge */}
                   <div className="bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl p-3 space-y-1">
-                    <span className="text-[10px] text-[var(--text-secondary)] font-bold uppercase tracking-wider block">Content Tone</span>
-                    <span className="text-xs font-extrabold text-[var(--text-primary)] capitalize flex items-center gap-1.5">
-                      🎯 {selectedPost.tone ? selectedPost.tone.toLowerCase() : 'Standard'}
+                    <span className="text-[10px] text-[var(--text-secondary)] font-bold uppercase tracking-wider block">Tone</span>
+                    <span className="text-xs font-bold text-[var(--text-primary)] capitalize block">
+                      {selectedPost.tone ? selectedPost.tone.toLowerCase() : 'Standard'}
                     </span>
                   </div>
 
                   {/* Generation Source Badge */}
                   <div className="bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl p-3 space-y-1">
-                    <span className="text-[10px] text-[var(--text-secondary)] font-bold uppercase tracking-wider block">Creation Method</span>
-                    <span className="text-xs font-extrabold text-[var(--text-primary)] flex items-center gap-1.5">
-                      {selectedPost.aiGenerated ? '✨ AI Generated' : '✍️ Manual Input'}
+                    <span className="text-[10px] text-[var(--text-secondary)] font-bold uppercase tracking-wider block">Source</span>
+                    <span className="text-xs font-bold text-[var(--text-primary)] block">
+                      {selectedPost.aiGenerated ? 'AI Drafted' : 'Manual Input'}
                     </span>
                   </div>
 
@@ -1209,7 +1284,7 @@ export default function PostsPage() {
                         className="w-full py-2 px-3 bg-[var(--bg-card)] hover:bg-[#2563EB]/10 border border-[#2563EB]/30 text-[#2563EB] rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                       >
                         <Sparkles className={`w-3.5 h-3.5 ${diagnosingVirality ? 'animate-spin' : ''}`} />
-                        <span>{diagnosingVirality ? 'Analyzing Post Virality...' : '🔬 Run AI Virality & Hook Diagnostic'}</span>
+                        <span>{diagnosingVirality ? 'Analyzing Post...' : 'Run Post Score & Hook Check'}</span>
                       </button>
                     </div>
 
@@ -1335,7 +1410,7 @@ export default function PostsPage() {
                       className="flex items-center gap-1.5 px-4 py-2 bg-[#2563EB] hover:bg-blue-600 text-white rounded-xl text-xs font-bold transition-all shadow-sm active:scale-95 cursor-pointer disabled:opacity-50"
                     >
                       <RefreshCw className={`h-3.5 w-3.5 ${retryingId === selectedPost.id ? 'animate-spin' : ''}`} />
-                      {retryingId === selectedPost.id ? 'Publishing...' : '🚀 Publish Now'}
+                      <span>{retryingId === selectedPost.id ? 'Publishing...' : 'Publish Now'}</span>
                     </button>
                   )}
 
