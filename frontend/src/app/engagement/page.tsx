@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import ApiService from '@/services/apiService';
 import { SocialAccount } from '@/lib/api';
+import { useToast } from '@/context/ToastContext';
 
 export type AllowedPlatform = 'LINKEDIN' | 'X' | 'INSTAGRAM' | 'FACEBOOK';
 
@@ -77,6 +78,7 @@ export default function EngagementStudioPage() {
   const [loading, setLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const toast = useToast();
 
   useEffect(() => {
     // 1. Load persisted engagement settings from localStorage
@@ -129,9 +131,11 @@ export default function EngagementStudioPage() {
     try {
       localStorage.setItem('engagement_studio_settings', JSON.stringify(settings));
       setSavedSuccess(true);
+      toast.showToast('Engagement rules saved', 'success');
       setTimeout(() => setSavedSuccess(false), 3000);
     } catch (e) {
       console.error('Failed to save engagement settings:', e);
+      toast.showToast('Could not save engagement rules', 'error');
     } finally {
       setIsSaving(false);
     }
@@ -154,28 +158,22 @@ export default function EngagementStudioPage() {
   );
 
   return (
-    <div className="w-full max-w-full 2xl:max-w-[1600px] mx-auto space-y-6 sm:space-y-8 pb-12 animate-fadeIn">
-      {/* Header Banner */}
-      <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-3xl p-6 sm:p-8 shadow-xs relative overflow-hidden">
-        <div className="absolute top-0 right-0 w-96 h-96 bg-[#2563EB]/5 rounded-full blur-3xl pointer-events-none -mr-20 -mt-20"></div>
-        
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6 relative z-10">
-          <div className="space-y-2">
+    <div className="w-full max-w-full 2xl:max-w-[1600px] mx-auto space-y-6 pb-24 sm:pb-8">
+      {/* Header */}
+      <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-5 sm:p-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
             <div className="flex items-center gap-2.5">
-              <div className="p-2.5 rounded-2xl bg-[#2563EB] text-white shadow-md shadow-blue-500/20">
-                <MessageSquare className="w-6 h-6" />
-              </div>
-              <div>
-                <span className="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-[#2563EB]/10 text-[#2563EB] border border-[#2563EB]/20 uppercase tracking-wider">
-                  Post-Publish Automation Engine
-                </span>
-                <h1 className="text-2xl sm:text-3xl font-black text-[var(--text-primary)] tracking-tight">
-                  Engagement Studio
-                </h1>
-              </div>
+              <h1 className="text-xl sm:text-2xl font-bold text-[var(--text-primary)] tracking-tight">
+                Engagement
+              </h1>
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">
+                <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
+                Post-Publish Rules
+              </span>
             </div>
-            <p className="text-sm text-[var(--text-secondary)] max-w-2xl leading-relaxed">
-              Configure post-publication auto-comments, initial auto-likes, link reach protection, and first-comment automation rules across all connected social channels.
+            <p className="text-xs sm:text-sm text-[var(--text-secondary)] max-w-2xl">
+              Configure automated first comments and safe post-publication engagement across your channels.
             </p>
           </div>
 
@@ -183,39 +181,39 @@ export default function EngagementStudioPage() {
             type="button"
             onClick={handleSaveSettings}
             disabled={isSaving}
-            className="px-6 py-3 bg-[#2563EB] hover:bg-blue-700 text-white font-extrabold rounded-2xl shadow-md transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50 shrink-0"
+            className="hidden sm:inline-flex min-h-[44px] px-5 py-2.5 bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-semibold rounded-xl transition-colors items-center gap-2 cursor-pointer disabled:opacity-50 shrink-0"
           >
             {savedSuccess ? (
               <>
-                <CheckCircle2 className="w-5 h-5" />
-                <span>Settings Saved!</span>
+                <CheckCircle2 className="w-4 h-4" />
+                <span>Saved</span>
               </>
             ) : (
               <>
-                <Save className={`w-5 h-5 ${isSaving ? 'animate-spin' : ''}`} />
-                <span>{isSaving ? 'Saving...' : 'Save Engagement Rules'}</span>
+                <Save className={`w-4 h-4 ${isSaving ? 'animate-spin' : ''}`} />
+                <span>{isSaving ? 'Saving...' : 'Save Rules'}</span>
               </>
             )}
           </button>
         </div>
       </div>
 
-      {/* Platform Selector Tabs (Dynamic Matrix & Connected Status Badges) */}
-      <div className="space-y-2">
+      {/* Channel Tabs */}
+      <div className="space-y-2.5">
         <div className="flex items-center justify-between">
-          <span className="text-xs font-extrabold text-[var(--text-primary)] uppercase tracking-wider">
-            Available Channels ({visiblePlatforms.length})
+          <span className="text-xs font-semibold text-[var(--text-secondary)] uppercase tracking-wider">
+            Channels ({visiblePlatforms.length})
           </span>
           <Link
             href="/accounts"
-            className="text-xs font-bold text-[#2563EB] hover:underline flex items-center gap-1"
+            className="min-h-[36px] text-xs font-semibold text-[#2563EB] hover:underline inline-flex items-center gap-1"
           >
             <Link2 className="w-3.5 h-3.5" />
-            <span>Manage Connected Channels</span>
+            <span>Manage Channels</span>
           </Link>
         </div>
 
-        <div className="flex items-center gap-3 border-b border-[var(--border-color)] pb-3 overflow-x-auto scrollbar-none">
+        <div className="flex items-center gap-2 border-b border-[var(--border-color)] pb-3 overflow-x-auto scrollbar-none">
           {visiblePlatforms.map((plat) => {
             const isConnected = connectedAccounts.some(
               (acc) => acc.platform.toUpperCase() === plat && acc.isActive
@@ -226,20 +224,17 @@ export default function EngagementStudioPage() {
                 key={plat}
                 type="button"
                 onClick={() => setActivePlatform(plat)}
-                className={`px-5 py-2.5 rounded-2xl font-extrabold text-xs transition-all flex items-center gap-2.5 cursor-pointer border ${
+                className={`min-h-[44px] px-4 py-2 rounded-xl font-semibold text-xs transition-colors flex items-center gap-2 cursor-pointer border shrink-0 ${
                   activePlatform === plat
-                    ? 'bg-[#2563EB] text-white border-[#2563EB] shadow-md shadow-blue-500/20'
+                    ? 'bg-[#2563EB] text-white border-[#2563EB]'
                     : 'bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border-[var(--border-color)] hover:bg-[var(--bg-input)]'
                 }`}
               >
-                <span className="capitalize">{plat === 'X' ? 'X (Twitter)' : plat === 'FACEBOOK' ? 'Facebook Page' : plat}</span>
-                
-                {/* Real Connection Status Indicator */}
-                {isConnected ? (
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 shadow-xs" title="Account Connected & Active"></span>
-                ) : (
-                  <span className="w-2 h-2 rounded-full bg-amber-400/80" title="Not Connected (Action Required)"></span>
-                )}
+                <span className="capitalize">{plat === 'X' ? 'X (Twitter)' : plat === 'FACEBOOK' ? 'Facebook Page' : plat.toLowerCase()}</span>
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${isConnected ? 'bg-emerald-400' : 'bg-amber-400'}`}
+                  title={isConnected ? 'Connected' : 'Not Connected'}
+                />
               </button>
             );
           })}
@@ -248,165 +243,163 @@ export default function EngagementStudioPage() {
 
       {/* Main Settings Grid */}
       {visiblePlatforms.length === 0 ? (
-        <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-3xl p-10 text-center space-y-4 shadow-sm animate-fadeIn">
-          <div className="w-14 h-14 rounded-2xl bg-[#2563EB]/10 text-[#2563EB] flex items-center justify-center mx-auto">
-            <Zap className="w-7 h-7" />
+        <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-8 text-center space-y-4">
+          <div className="w-12 h-12 rounded-2xl bg-[#2563EB]/10 text-[#2563EB] flex items-center justify-center mx-auto">
+            <Zap className="w-6 h-6" />
           </div>
           <div className="space-y-1 max-w-md mx-auto">
-            <h3 className="text-lg font-black text-[var(--text-primary)]">No Active Channels Connected</h3>
+            <h3 className="text-base font-bold text-[var(--text-primary)]">No Channels Available</h3>
             <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-              Connect your social channels (LinkedIn, Instagram, X, or Facebook) in Connected Channels to configure automated first comments, anti-bot auto-likes, and reach protection.
+              Connect a channel on the Channels page to configure automated first comments and engagement rules.
             </p>
           </div>
           <Link
             href="/accounts"
-            className="h-10 px-5 rounded-xl bg-[#2563EB] hover:bg-blue-600 text-white text-xs font-extrabold transition-all shadow-md shadow-blue-500/20 inline-flex items-center gap-2 cursor-pointer"
+            className="min-h-[44px] px-5 rounded-xl bg-[#2563EB] hover:bg-blue-600 text-white text-xs font-semibold transition-colors inline-flex items-center gap-2 cursor-pointer"
           >
             <Link2 className="w-4 h-4" />
-            <span>Connect Channels in Accounts →</span>
+            <span>Connect Channels</span>
           </Link>
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Left Column: Automation Toggles & Rules (2 Cols) */}
-          <div className="lg:col-span-2 space-y-6">
-          {/* Card 1: Auto-Like & Algorithm Signal */}
-          <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-3xl p-6 space-y-4 shadow-xs">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="p-2 rounded-xl bg-amber-500/10 text-amber-500 border border-amber-500/20">
+          <div className="lg:col-span-2 space-y-5">
+          {/* Card 1: Auto-Like */}
+          <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-5 sm:p-6 space-y-4">
+            <div className="flex items-start sm:items-center justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <div className="p-2 rounded-xl bg-amber-500/10 text-amber-500 border border-amber-500/20 shrink-0">
                   <ThumbsUp className="w-5 h-5" />
                 </div>
                 <div>
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-base font-extrabold text-[var(--text-primary)]">
-                      Auto-Like Post-Publication
+                  <div className="flex items-center flex-wrap gap-2">
+                    <h3 className="text-sm sm:text-base font-bold text-[var(--text-primary)]">
+                      Auto-Like After Publish
                     </h3>
-                    <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-500 border border-amber-500/20">
-                      🛡️ Tri-Shield Anti-Bot (35s-65s Jitter)
+                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                      35s–65s randomized delay
                     </span>
                   </div>
-                  <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-                    When enabled, automatically likes your post 35s–65s after publication using human jitter delay to trigger initial feed reach safely without bot detection.
+                  <p className="text-xs text-[var(--text-secondary)] mt-1 leading-relaxed">
+                    Automatically likes your post after a natural randomized delay to support early feed visibility.
                   </p>
                 </div>
               </div>
 
-              {/* Toggle Switch */}
-              <label className="relative inline-flex items-center cursor-pointer shrink-0">
+              <label className="relative inline-flex items-center cursor-pointer shrink-0 min-h-[44px]">
                 <input
                   type="checkbox"
                   checked={currentRule.autoLike}
                   onChange={(e) => updateCurrentRule('autoLike', e.target.checked)}
                   className="sr-only peer"
                 />
-                <div className="w-11 h-6 bg-gray-300 peer-focus:outline-none rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#2563EB]"></div>
+                <div className="w-11 h-6 bg-gray-300 peer-focus:outline-none rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-1/2 after:-translate-y-1/2 after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#2563EB]" />
               </label>
             </div>
 
             {activePlatform !== 'LINKEDIN' && (
-              <div className="p-3 bg-[var(--bg-input)] rounded-xl border border-[var(--border-color)] text-[11px] text-[var(--text-secondary)] flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-amber-500 shrink-0" />
+              <div className="p-3 bg-[var(--bg-input)] rounded-xl border border-[var(--border-color)] text-xs text-[var(--text-secondary)] flex items-start gap-2">
+                <ShieldCheck className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
                 <span>
-                  <strong>Platform Compliance Notice:</strong> Meta (Instagram/Facebook) and X restrict automated liking to prevent spam. Auto-Like is exclusively active on LinkedIn with human jitter.
+                  Meta and X restrict automated likes. Auto-like runs on LinkedIn only.
                 </span>
               </div>
             )}
           </div>
 
           {/* Card 2: Auto-Post First Comment Rules */}
-          <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-3xl p-6 space-y-6 shadow-xs">
-            <div className="flex items-center justify-between border-b border-[var(--border-color)] pb-4">
-              <div className="flex items-center gap-3">
-                <div className="p-2 rounded-xl bg-[#2563EB]/10 text-[#2563EB] border border-[#2563EB]/20">
+          <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-5 sm:p-6 space-y-5">
+            <div className="flex items-start sm:items-center justify-between gap-4 border-b border-[var(--border-color)] pb-4">
+              <div className="flex items-start gap-3">
+                <div className="p-2 rounded-xl bg-[#2563EB]/10 text-[#2563EB] border border-[#2563EB]/20 shrink-0">
                   <MessageSquare className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-base font-extrabold text-[var(--text-primary)]">
+                  <h3 className="text-sm sm:text-base font-bold text-[var(--text-primary)]">
                     Auto-Post First Comment
                   </h3>
-                  <p className="text-xs text-[var(--text-secondary)]">
-                    Automatically posts product links & CTAs as the first comment to avoid reach penalty.
+                  <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+                    Post links and CTAs in the first comment to keep main post reach unaffected.
                   </p>
                 </div>
               </div>
 
-              {/* Toggle Switch */}
-              <label className="relative inline-flex items-center cursor-pointer shrink-0">
+              <label className="relative inline-flex items-center cursor-pointer shrink-0 min-h-[44px]">
                 <input
                   type="checkbox"
                   checked={currentRule.autoComment}
                   onChange={(e) => updateCurrentRule('autoComment', e.target.checked)}
                   className="sr-only peer"
                 />
-                <div className="w-11 h-6 bg-gray-300 peer-focus:outline-none rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#2563EB]"></div>
+                <div className="w-11 h-6 bg-gray-300 peer-focus:outline-none rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-1/2 after:-translate-y-1/2 after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#2563EB]" />
               </label>
             </div>
 
             {currentRule.autoComment && (
-              <div className="space-y-5 animate-in fade-in duration-200 pt-2 border-t border-[var(--border-color)]">
-                {/* Simple AI Smart Comment Toggle */}
-                <div className="flex items-center justify-between p-4 bg-[var(--bg-input)] border border-[var(--border-color)] rounded-2xl">
-                  <div className="flex items-center gap-3">
-                    <div className="p-2 rounded-xl bg-[#2563EB]/10 text-[#2563EB]">
-                      <Sparkles className="w-5 h-5" />
+              <div className="space-y-5">
+                {/* AI Smart Comment Toggle */}
+                <div className="flex items-center justify-between gap-4 p-4 bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl">
+                  <div className="flex items-start gap-3">
+                    <div className="p-2 rounded-xl bg-[#2563EB]/10 text-[#2563EB] shrink-0">
+                      <Sparkles className="w-4 h-4" />
                     </div>
                     <div>
-                      <h4 className="text-xs font-extrabold text-[var(--text-primary)]">
-                        Use AI Smart Comment
+                      <h4 className="text-xs font-bold text-[var(--text-primary)]">
+                        AI Smart Comment
                       </h4>
-                      <p className="text-[11px] text-[var(--text-secondary)]">
-                        AI automatically generates a relevant comment with emojis based on your post topic.
+                      <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+                        Automatically writes a relevant first comment from your post content.
                       </p>
                     </div>
                   </div>
 
-                  <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                  <label className="relative inline-flex items-center cursor-pointer shrink-0 min-h-[44px]">
                     <input
                       type="checkbox"
                       checked={(currentRule.commentStrategy || 'AI_SMART') === 'AI_SMART'}
                       onChange={(e) => updateCurrentRule('commentStrategy', e.target.checked ? 'AI_SMART' : 'CUSTOM_TEMPLATE')}
                       className="sr-only peer"
                     />
-                    <div className="w-11 h-6 bg-gray-300 peer-focus:outline-none rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#2563EB]"></div>
+                    <div className="w-11 h-6 bg-gray-300 peer-focus:outline-none rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-1/2 after:-translate-y-1/2 after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#2563EB]" />
                   </label>
                 </div>
 
-                {/* Conditional View: If AI Smart Comment is OFF, show custom comment textarea */}
+                {/* Custom template or AI active callout */}
                 {currentRule.commentStrategy === 'CUSTOM_TEMPLATE' ? (
-                  <div className="space-y-2 animate-in fade-in duration-200">
-                    <label className="text-xs font-extrabold text-[var(--text-primary)] flex items-center justify-between">
-                      <span>Custom First Comment Text</span>
-                      <span className="text-[10px] text-[var(--text-secondary)]">Enter links, CTAs or custom text</span>
+                  <div className="space-y-2">
+                    <label className="text-xs font-semibold text-[var(--text-primary)] flex items-center justify-between">
+                      <span>Custom First Comment</span>
+                      <span className="text-[11px] text-[var(--text-secondary)]">Links or CTA</span>
                     </label>
                     <textarea
                       rows={3}
                       value={currentRule.firstCommentTemplate}
                       onChange={(e) => updateCurrentRule('firstCommentTemplate', e.target.value)}
-                      placeholder="Enter your custom comment (e.g. 🔗 Check out our platform: https://omnisyncapp.com ✨ #AI #Tools)"
-                      className="w-full bg-[var(--bg-input)] border border-[var(--border-color)] text-[var(--text-primary)] placeholder-[var(--text-secondary)] rounded-2xl p-4 text-xs leading-relaxed focus:outline-none focus:border-[#2563EB] transition-all font-sans"
+                      placeholder="Enter your custom first comment template..."
+                      className="w-full bg-[var(--bg-input)] border border-[var(--border-color)] text-[var(--text-primary)] placeholder-[var(--text-secondary)] rounded-xl p-3.5 text-base md:text-xs leading-relaxed focus:outline-none focus:ring-2 focus:ring-blue-500 font-sans"
                     />
                   </div>
                 ) : (
-                  <div className="p-3.5 bg-[#2563EB]/10 border border-[#2563EB]/25 rounded-2xl text-xs text-[#2563EB] font-medium flex items-start gap-2.5">
+                  <div className="p-3.5 bg-[#2563EB]/10 border border-[#2563EB]/20 rounded-xl text-xs text-[#2563EB] font-medium flex items-start gap-2.5">
                     <Sparkles className="w-4 h-4 shrink-0 mt-0.5" />
                     <span>
-                      <b>AI Smart Comment Active:</b> AI will analyze each published post and generate a relevant first comment with engaging emojis (✨, 📌, 🚀, 💬, 👇) automatically.
+                      AI Smart Comment is enabled and will generate a contextual first comment after each publish.
                     </span>
                   </div>
                 )}
 
-                {/* Delay Picker - Light & Dark Mode High Contrast */}
+                {/* Delay Picker */}
                 <div className="space-y-2 pt-1">
                   <div className="flex items-center justify-between">
-                    <label className="text-xs font-extrabold text-[var(--text-primary)]">
-                      Comment Execution Delay
+                    <label className="text-xs font-semibold text-[var(--text-primary)]">
+                      Comment Delay
                     </label>
-                    <span className="text-xs font-black px-3 py-1 rounded-xl bg-[#2563EB] text-white shadow-xs">
-                      {currentRule.commentDelaySeconds} Seconds
+                    <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-[#2563EB] text-white tabular-nums">
+                      {currentRule.commentDelaySeconds}s
                     </span>
                   </div>
-                  
+
                   <input
                     type="range"
                     min={2}
@@ -414,11 +407,11 @@ export default function EngagementStudioPage() {
                     step={1}
                     value={currentRule.commentDelaySeconds}
                     onChange={(e) => updateCurrentRule('commentDelaySeconds', parseInt(e.target.value))}
-                    className="w-full h-2.5 bg-[var(--bg-input)] border border-[var(--border-color)] rounded-lg appearance-none cursor-pointer accent-[#2563EB]"
+                    className="w-full h-3 bg-[var(--bg-input)] border border-[var(--border-color)] rounded-lg appearance-none cursor-pointer accent-[#2563EB]"
                   />
-                  
-                  <p className="text-[11px] text-[var(--text-secondary)] font-medium">
-                    Recommended delay is 3-5 seconds post-publication.
+
+                  <p className="text-[11px] text-[var(--text-secondary)]">
+                    Recommended delay: 3–5 seconds after publishing.
                   </p>
                 </div>
               </div>
@@ -426,102 +419,95 @@ export default function EngagementStudioPage() {
           </div>
         </div>
 
-        {/* Right Column: Live Connection & Outreach Status (1 Col) */}
-        <div className="space-y-6">
-          {/* Card 3: Account Connection & Shield Status */}
-          <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-3xl p-6 space-y-4 shadow-xs">
+        {/* Right Column: Channel Status & Tips */}
+        <div className="space-y-5">
+          {/* Card 3: Channel Status */}
+          <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-5 sm:p-6 space-y-4">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-xs font-extrabold text-[var(--text-primary)]">
+              <div className="flex items-center gap-2 text-xs font-bold text-[var(--text-primary)] uppercase tracking-wider">
                 <ShieldCheck className="w-4 h-4 text-[#2563EB]" />
-                <span>CHANNEL STATUS & SHIELD</span>
+                <span>Channel Status</span>
               </div>
-              <span className={`text-[10px] font-extrabold px-2.5 py-0.5 rounded-full flex items-center gap-1.5 ${
-                isCurrentPlatformConnected ? 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20' : 'bg-amber-500/10 text-amber-500 border border-amber-500/20'
+              <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full flex items-center gap-1.5 ${
+                isCurrentPlatformConnected ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20' : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20'
               }`}>
-                <span className={`w-1.5 h-1.5 rounded-full ${isCurrentPlatformConnected ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`}></span>
-                {isCurrentPlatformConnected ? 'Connected & Active' : 'Not Connected'}
+                <span className={`w-1.5 h-1.5 rounded-full ${isCurrentPlatformConnected ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+                {isCurrentPlatformConnected ? 'Connected' : 'Not Connected'}
               </span>
             </div>
 
-            <div className="bg-[var(--bg-input)] border border-[var(--border-color)] rounded-2xl p-4 space-y-3">
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-[var(--text-secondary)] font-medium">Selected Platform</span>
-                <span className="font-extrabold text-[var(--text-primary)]">{activePlatform}</span>
+            <div className="bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl divide-y divide-[var(--border-color)]">
+              <div className="flex items-center justify-between p-3 text-xs">
+                <span className="text-[var(--text-secondary)]">Channel</span>
+                <span className="font-semibold text-[var(--text-primary)]">{activePlatform}</span>
               </div>
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-[var(--text-secondary)] font-medium">Auto-Like Status</span>
-                <span className={`font-extrabold px-2 py-0.5 rounded-full text-[10px] ${
-                  currentRule.autoLike ? 'bg-emerald-500/10 text-emerald-500' : 'bg-gray-500/10 text-gray-400'
+              <div className="flex items-center justify-between p-3 text-xs">
+                <span className="text-[var(--text-secondary)]">Auto-Like</span>
+                <span className={`font-semibold px-2 py-0.5 rounded-full text-[11px] ${
+                  currentRule.autoLike ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : 'bg-gray-500/10 text-[var(--text-secondary)]'
                 }`}>
                   {currentRule.autoLike ? 'Enabled' : 'Disabled'}
                 </span>
               </div>
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-[var(--text-secondary)] font-medium">Auto-Comment Mode</span>
-                <span className={`font-extrabold px-2 py-0.5 rounded-full text-[10px] ${
-                  currentRule.autoComment ? 'bg-emerald-500/10 text-emerald-500' : 'bg-gray-500/10 text-gray-400'
+              <div className="flex items-center justify-between p-3 text-xs">
+                <span className="text-[var(--text-secondary)]">First Comment</span>
+                <span className={`font-semibold px-2 py-0.5 rounded-full text-[11px] ${
+                  currentRule.autoComment ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : 'bg-gray-500/10 text-[var(--text-secondary)]'
                 }`}>
-                  {currentRule.autoComment ? (currentRule.commentStrategy === 'CUSTOM_TEMPLATE' ? 'Custom Text' : 'AI Smart') : 'Disabled'}
+                  {currentRule.autoComment ? (currentRule.commentStrategy === 'CUSTOM_TEMPLATE' ? 'Custom Template' : 'AI Smart') : 'Disabled'}
                 </span>
               </div>
             </div>
 
             {!isCurrentPlatformConnected ? (
-              <div className="p-3.5 bg-amber-500/10 rounded-2xl border border-amber-500/20 text-[11px] text-amber-600 dark:text-amber-400 space-y-2">
-                <div className="flex items-center gap-1.5 font-bold">
+              <div className="p-3.5 bg-amber-500/10 rounded-xl border border-amber-500/20 text-xs text-amber-700 dark:text-amber-400 space-y-2">
+                <div className="flex items-center gap-1.5 font-semibold">
                   <AlertCircle className="w-4 h-4 shrink-0" />
-                  <span>{activePlatform} Account Not Connected</span>
+                  <span>{activePlatform} Not Connected</span>
                 </div>
                 <p className="leading-relaxed">
-                  To execute live dispatches, auto-likes, and first comments for {activePlatform}, connect your account on the Channels page.
+                  Connect {activePlatform} on the Channels page to enable automated comments and engagement.
                 </p>
                 <Link
                   href="/accounts"
-                  className="inline-flex items-center gap-1 font-extrabold text-[#2563EB] hover:underline pt-1"
+                  className="inline-flex items-center gap-1 font-semibold text-[#2563EB] hover:underline pt-1"
                 >
-                  <span>Connect {activePlatform} Account</span>
+                  <span>Connect {activePlatform}</span>
                   <ExternalLink className="w-3 h-3" />
                 </Link>
               </div>
             ) : (
-              <div className="p-3.5 bg-[#2563EB]/10 rounded-2xl border border-[#2563EB]/20 text-[11px] text-[#2563EB] font-medium leading-relaxed">
-                💡 <b>Why First Comments Matter:</b> Major algorithms suppress post visibility when links are placed in the main body text. Placing product URLs in the first comment maintains 100% full organic distribution!
+              <div className="p-3.5 bg-[var(--bg-input)] rounded-xl border border-[var(--border-color)] text-xs text-[var(--text-secondary)] leading-relaxed">
+                Keeping external links in the first comment instead of the post body helps protect organic feed reach.
               </div>
             )}
           </div>
-
-          {/* Card 4: Recent Auto-Engagement Trail */}
-          <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-3xl p-6 space-y-4 shadow-xs">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-xs font-extrabold text-[var(--text-primary)]">
-                <Zap className="w-4 h-4 text-[#2563EB]" />
-                <span>AUTOMATION ACTIVITY TRAIL</span>
-              </div>
-            </div>
-
-            <div className="space-y-2 text-xs">
-              <div className="p-3 bg-[var(--bg-input)] rounded-2xl border border-[var(--border-color)] space-y-1">
-                <div className="flex items-center justify-between">
-                  <span className="font-extrabold text-[var(--text-primary)] text-[11px]">LinkedIn Auto-Comment</span>
-                  <span className="text-[10px] font-bold text-emerald-500 bg-emerald-500/10 px-2 py-0.5 rounded-full">Completed</span>
-                </div>
-                <p className="text-[11px] text-[var(--text-secondary)] truncate font-mono">
-                  "✨ Try OmniSync today: https://omnisyncapp.com"
-                </p>
-                <span className="text-[10px] text-[var(--text-secondary)] block pt-0.5">Triggered 4s post-publication</span>
-              </div>
-
-              <div className="p-3 bg-[var(--bg-input)] rounded-2xl border border-[var(--border-color)] space-y-1">
-                <div className="flex items-center justify-between">
-                  <span className="font-extrabold text-[var(--text-primary)] text-[11px]">LinkedIn Auto-Like</span>
-                  <span className="text-[10px] font-bold text-emerald-500 bg-emerald-500/10 px-2 py-0.5 rounded-full">Completed</span>
-                </div>
-                <span className="text-[10px] text-[var(--text-secondary)] block">Triggered 2s post-publication</span>
-              </div>
-            </div>
-          </div>
         </div>
       </div>
+      )}
+
+      {/* Sticky Mobile Save Bar */}
+      {visiblePlatforms.length > 0 && (
+        <div className="sm:hidden fixed inset-x-0 bottom-[64px] z-30 bg-[var(--bg-card)]/95 backdrop-blur-md border-t border-[var(--border-color)] px-4 py-3">
+          <button
+            type="button"
+            onClick={handleSaveSettings}
+            disabled={isSaving}
+            className="w-full min-h-[44px] px-4 py-2.5 bg-[#2563EB] hover:bg-blue-700 text-white text-sm font-semibold rounded-xl transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
+          >
+            {savedSuccess ? (
+              <>
+                <CheckCircle2 className="w-4 h-4" />
+                <span>Saved</span>
+              </>
+            ) : (
+              <>
+                <Save className={`w-4 h-4 ${isSaving ? 'animate-spin' : ''}`} />
+                <span>{isSaving ? 'Saving...' : 'Save Engagement Rules'}</span>
+              </>
+            )}
+          </button>
+        </div>
       )}
     </div>
   );
