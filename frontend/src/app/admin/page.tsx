@@ -244,7 +244,7 @@ export default function AdminPage() {
         <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
           The Admin Control Center and Credit Granting API are strictly restricted to Super Administrators.
         </p>
-        <Link href="/" className="px-6 py-2.5 bg-[var(--bg-input)] hover:bg-slate-200 dark:hover:bg-slate-800 border border-[var(--border-color)] rounded-xl text-[var(--text-primary)] text-xs font-semibold transition-all shadow-xs">
+        <Link href="/" className="min-h-[44px] inline-flex items-center px-6 py-2.5 bg-[var(--bg-input)] hover:bg-slate-200 dark:hover:bg-slate-800 border border-[var(--border-color)] rounded-xl text-[var(--text-primary)] text-xs font-semibold transition-colors">
           Return to Dashboard
         </Link>
       </div>
@@ -252,52 +252,52 @@ export default function AdminPage() {
   }
 
   return (
-    <div className="w-full max-w-full 2xl:max-w-[1600px] mx-auto space-y-6 sm:space-y-8 pb-12 animate-fadeIn">
+    <div className="w-full max-w-full 2xl:max-w-[1600px] mx-auto space-y-6 pb-8">
       {/* Header */}
-      <div>
-        <h1 className="text-3xl font-extrabold text-[var(--text-primary)] tracking-tight">
-          Super Admin Control Center
+      <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-5 sm:p-6">
+        <h1 className="text-xl sm:text-2xl font-bold text-[var(--text-primary)] tracking-tight">
+          Admin Control Center
         </h1>
-        <p className="text-[var(--text-secondary)] text-sm mt-1">
-          Manage system-wide feature flags, grant user AI credits by Unique ID, and trigger dispatchers.
+        <p className="text-[var(--text-secondary)] text-xs sm:text-sm mt-1">
+          Manage plan access, platform availability, AI credit grants, and scheduler controls.
         </p>
       </div>
 
       {/* Super Admin AI Credit Granting Banner */}
-      <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-3xl p-6 shadow-xl space-y-4">
+      <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-5 sm:p-6 space-y-4">
         <div className="flex items-center gap-2.5">
           <div className="p-2.5 bg-indigo-500/10 border border-indigo-500/20 rounded-xl text-indigo-600 dark:text-indigo-400">
-            <Coins className="h-6 w-6" />
+            <Coins className="h-5 w-5" />
           </div>
           <div>
-            <h2 className="text-lg font-extrabold text-[var(--text-primary)]">Super Admin AI Credit Granting API</h2>
-            <p className="text-xs text-[var(--text-secondary)]">Set or grant free AI credits to any user directly by their Unique User ID or UUID.</p>
+            <h2 className="text-base font-bold text-[var(--text-primary)]">Grant User AI Credits</h2>
+            <p className="text-xs text-[var(--text-secondary)]">Set or grant free AI credits by Unique User ID or UUID.</p>
           </div>
         </div>
 
         <form onSubmit={handleGrantCredits} className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-end pt-2">
-          <div className="sm:col-span-6 space-y-1">
-            <label className="text-xs font-bold text-[var(--text-secondary)] flex items-center gap-1">
-              <Search className="h-3.5 w-3.5 text-indigo-500" /> User Unique ID / UUID
+          <div className="sm:col-span-6 space-y-1.5">
+            <label className="text-xs font-semibold text-[var(--text-secondary)] flex items-center gap-1">
+              <Search className="h-3.5 w-3.5 text-[#2563EB]" /> User Unique ID / UUID
             </label>
             <input
               type="text"
               value={targetUniqueId}
               onChange={(e) => setTargetUniqueId(e.target.value)}
-              placeholder="e.g. USR-108273 or 9907302c-a65e-4cc1-a102-d5444f1c44c4"
-              className="w-full bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl px-4 py-2.5 text-xs text-[var(--text-primary)] focus:outline-none focus:border-indigo-500 font-mono"
+              placeholder="e.g. USR-108273 or UUID"
+              className="min-h-[44px] w-full bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl px-4 py-2.5 text-base md:text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono"
             />
           </div>
 
-          <div className="sm:col-span-3 space-y-1">
-            <label className="text-xs font-bold text-[var(--text-secondary)]">Free Credit Value</label>
+          <div className="sm:col-span-3 space-y-1.5">
+            <label className="text-xs font-semibold text-[var(--text-secondary)]">Free Credit Value</label>
             <input
               type="number"
               min="0"
               value={freeCreditValue}
               onChange={(e) => setFreeCreditValue(Number(e.target.value))}
               placeholder="100"
-              className="w-full bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl px-4 py-2.5 text-xs text-[var(--text-primary)] focus:outline-none focus:border-indigo-500 font-mono font-bold"
+              className="min-h-[44px] w-full bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl px-4 py-2.5 text-base md:text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono font-bold"
             />
           </div>
 
@@ -305,7 +305,7 @@ export default function AdminPage() {
             <button
               type="submit"
               disabled={grantingCredits}
-              className="w-full flex items-center justify-center gap-2 py-2.5 bg-[#2563EB] hover:bg-blue-700 text-white rounded-xl text-xs font-black transition-all shadow-md active:scale-95 cursor-pointer disabled:opacity-50"
+              className="min-h-[44px] w-full flex items-center justify-center gap-2 py-2.5 bg-[#2563EB] hover:bg-blue-700 text-white rounded-xl text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
             >
               {grantingCredits ? (
                 <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
@@ -320,15 +320,15 @@ export default function AdminPage() {
       </div>
 
       {/* Plan Feature Access Matrix Setup Card */}
-      <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-3xl p-6 space-y-5 shadow-xl">
+      <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-5 sm:p-6 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[var(--border-color)]">
           <div className="flex items-center gap-3">
-            <div className="p-3 bg-[#2563EB]/10 border border-[#2563EB]/20 rounded-2xl text-[#2563EB]">
-              <Building className="h-6 w-6" />
+            <div className="p-2.5 bg-[#2563EB]/10 border border-[#2563EB]/20 rounded-xl text-[#2563EB]">
+              <Building className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="text-xl font-black text-[var(--text-primary)] tracking-tight">Subscription Plan Feature Access Matrix</h2>
-              <p className="text-xs font-semibold text-[var(--text-secondary)]">Configure which social channels are enabled or hidden for Free, Pro, and Enterprise creator plans.</p>
+              <h2 className="text-base sm:text-lg font-bold text-[var(--text-primary)] tracking-tight">Plan Channel Access Matrix</h2>
+              <p className="text-xs text-[var(--text-secondary)]">Configure enabled channels for Free, Pro, and Enterprise plans.</p>
             </div>
           </div>
 
@@ -336,28 +336,28 @@ export default function AdminPage() {
             type="button"
             onClick={handleSavePlanMatrix}
             disabled={savingMatrix}
-            className="px-6 py-3 bg-[#2563EB] hover:bg-blue-700 text-white rounded-xl text-xs font-black transition-all shadow-md active:scale-95 cursor-pointer disabled:opacity-50 shrink-0"
+            className="min-h-[44px] px-5 py-2.5 bg-[#2563EB] hover:bg-blue-700 text-white rounded-xl text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 shrink-0"
           >
             {savingMatrix ? 'Saving Matrix...' : 'Save Plan Matrix'}
           </button>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-2">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5 pt-1">
           {(['FREE', 'PRO', 'ENTERPRISE'] as const).map((plan) => {
             const allowed = planMatrix[plan]?.allowedPlatforms || [];
 
             return (
-              <div key={plan} className="bg-[var(--bg-input)]/50 border border-[var(--border-color)] rounded-2xl p-5 space-y-5 shadow-xs">
+              <div key={plan} className="bg-[var(--bg-input)]/50 border border-[var(--border-color)] rounded-2xl p-4 sm:p-5 space-y-4">
                 <div className="flex items-center justify-between border-b border-[var(--border-color)] pb-3">
-                  <span className="text-sm font-black uppercase tracking-wider text-[var(--text-primary)]">{plan} PLAN</span>
-                  <span className="text-xs text-[#2563EB] font-extrabold font-mono px-3 py-1 bg-[#2563EB]/10 border border-[#2563EB]/20 rounded-full">
+                  <span className="text-sm font-bold uppercase tracking-wider text-[var(--text-primary)]">{plan} Plan</span>
+                  <span className="text-xs text-[#2563EB] font-semibold font-mono px-2.5 py-0.5 bg-[#2563EB]/10 border border-[#2563EB]/20 rounded-full">
                     {allowed.length} Allowed
                   </span>
                 </div>
 
-                <div className="space-y-3">
-                  <label className="text-[11px] text-[var(--text-secondary)] font-extrabold uppercase tracking-wider block">Allowed Social Channels</label>
-                  <div className="flex flex-col gap-3">
+                <div className="space-y-2.5">
+                  <label className="text-xs text-[var(--text-secondary)] font-semibold block">Allowed Channels</label>
+                  <div className="flex flex-col gap-2.5">
                     {(['INSTAGRAM', 'FACEBOOK', 'LINKEDIN', 'X'] as const).map((plt) => {
                       const isEnabled = allowed.includes(plt);
 
@@ -366,19 +366,19 @@ export default function AdminPage() {
                           key={plt}
                           type="button"
                           onClick={() => handleTogglePlatformInPlan(plan, plt)}
-                          className={`w-full py-3 px-4 rounded-xl border-2 text-xs font-black transition-all duration-200 flex items-center justify-between cursor-pointer ${
+                          className={`min-h-[44px] w-full py-2.5 px-3.5 rounded-xl border text-xs font-semibold transition-colors flex items-center justify-between cursor-pointer ${
                             isEnabled
-                              ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/50 shadow-xs'
+                              ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/40'
                               : 'bg-[var(--bg-card)] text-[var(--text-secondary)] border-[var(--border-color)] hover:border-slate-400'
                           }`}
                         >
-                          <span className="text-xs font-black tracking-wide">{plt}</span>
-                          <span className={`text-[10px] px-3 py-1 rounded-lg font-black uppercase tracking-wider border ${
+                          <span className="text-xs font-bold tracking-wide">{plt}</span>
+                          <span className={`text-[10px] px-2.5 py-0.5 rounded-lg font-bold uppercase tracking-wider border ${
                             isEnabled 
-                              ? 'bg-emerald-500 text-white border-emerald-500 shadow-xs' 
+                              ? 'bg-emerald-600 text-white border-emerald-600' 
                               : 'bg-[var(--bg-input)] text-[var(--text-secondary)] border-[var(--border-color)]'
                           }`}>
-                            {isEnabled ? 'ENABLED' : 'HIDDEN'}
+                            {isEnabled ? 'Enabled' : 'Hidden'}
                           </span>
                         </button>
                       );
@@ -392,16 +392,16 @@ export default function AdminPage() {
       </div>
 
       {/* Platform Availability & Live Status Controls (Tri-State Manager) */}
-      <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-3xl p-6 space-y-5 shadow-xl">
+      <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-5 sm:p-6 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[var(--border-color)]">
           <div className="flex items-center gap-3">
-            <div className="p-3 bg-emerald-500/10 border border-emerald-500/20 rounded-2xl text-emerald-600 dark:text-emerald-400">
-              <Radio className="h-6 w-6" />
+            <div className="p-2.5 bg-emerald-500/10 border border-emerald-500/20 rounded-xl text-emerald-600 dark:text-emerald-400">
+              <Radio className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="text-xl font-black text-[var(--text-primary)] tracking-tight">Platform Availability & Live Status Controls</h2>
-              <p className="text-xs font-semibold text-[var(--text-secondary)]">
-                Dynamically toggle platforms between Live (Enabled), Coming Soon (Temp Disabled), or Hidden (Disabled) across Landing, Accounts, and Composer.
+              <h2 className="text-base sm:text-lg font-bold text-[var(--text-primary)] tracking-tight">Platform Availability Controls</h2>
+              <p className="text-xs text-[var(--text-secondary)]">
+                Set each channel to Live, Coming Soon, or Hidden across the app.
               </p>
             </div>
           </div>
@@ -410,7 +410,7 @@ export default function AdminPage() {
             type="button"
             onClick={handleSavePlatformStatus}
             disabled={savingPlatformStatus}
-            className="px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-black transition-all shadow-md active:scale-95 cursor-pointer disabled:opacity-50 shrink-0 flex items-center gap-2"
+            className="min-h-[44px] px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 shrink-0 flex items-center justify-center gap-2"
           >
             {savingPlatformStatus ? (
               <>
@@ -420,19 +420,19 @@ export default function AdminPage() {
             ) : (
               <>
                 <CheckCircle2 className="w-4 h-4" />
-                <span>Save Platform Statuses</span>
+                <span>Save Statuses</span>
               </>
             )}
           </button>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 pt-2">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 pt-1">
           {[
             { id: 'INSTAGRAM', name: 'Instagram (Business Graph API)', desc: 'Reels, Feed photos & Carousels' },
-            { id: 'LINKEDIN', name: 'LinkedIn (Personal Profile)', desc: 'Member profile posting (w_member_social)' },
-            { id: 'LINKEDIN_COMMUNITY', name: 'LinkedIn (Community / Company Pages)', desc: 'Organization pages (Community Management API)' },
+            { id: 'LINKEDIN', name: 'LinkedIn (Personal Profile)', desc: 'Member profile posting' },
+            { id: 'LINKEDIN_COMMUNITY', name: 'LinkedIn (Company Pages)', desc: 'Organization pages (Community Management API)' },
             { id: 'FACEBOOK', name: 'Facebook (Business Pages)', desc: 'Page posts, photos, video updates' },
-            { id: 'X', name: 'X (Twitter API v2)', desc: 'Direct tweets and concise threads' },
+            { id: 'X', name: 'X (Twitter API v2)', desc: 'Direct posts and threads' },
             { id: 'YOUTUBE', name: 'YouTube Shorts', desc: 'Video shorts & channel uploads' },
             { id: 'THREADS', name: 'Threads', desc: 'Meta Threads content sharing' },
             { id: 'PINTEREST', name: 'Pinterest', desc: 'Pins, boards, and graphic links' },
@@ -443,31 +443,38 @@ export default function AdminPage() {
             const currentStatus = platformStatus[plt.id] || 'COMING_SOON';
 
             return (
-              <div key={plt.id} className="bg-[var(--bg-input)]/50 border border-[var(--border-color)] rounded-2xl p-4 space-y-3 flex flex-col justify-between shadow-xs">
+              <div key={plt.id} className="bg-[var(--bg-input)]/50 border border-[var(--border-color)] rounded-xl p-4 space-y-3 flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-black text-[var(--text-primary)]">{plt.name}</span>
-                    <span className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-full border ${
+                    <span className="text-xs font-bold text-[var(--text-primary)]">{plt.name}</span>
+                    <span className={`inline-flex items-center gap-1.5 text-[10px] font-bold uppercase px-2 py-0.5 rounded-full border shrink-0 ${
                       currentStatus === 'ENABLED'
-                        ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/30'
+                        ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
                         : currentStatus === 'COMING_SOON'
-                        ? 'bg-amber-500/10 text-amber-500 border-amber-500/30'
-                        : 'bg-rose-500/10 text-rose-500 border-rose-500/30'
+                        ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30'
+                        : 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/30'
                     }`}>
-                      {currentStatus === 'ENABLED' ? '🟢 Live' : currentStatus === 'COMING_SOON' ? '🟡 Coming Soon' : '🔴 Hidden'}
+                      <span className={`w-1.5 h-1.5 rounded-full ${
+                        currentStatus === 'ENABLED'
+                          ? 'bg-emerald-500'
+                          : currentStatus === 'COMING_SOON'
+                          ? 'bg-amber-500'
+                          : 'bg-rose-500'
+                      }`} />
+                      {currentStatus === 'ENABLED' ? 'Live' : currentStatus === 'COMING_SOON' ? 'Soon' : 'Hidden'}
                     </span>
                   </div>
-                  <p className="text-[11px] text-[var(--text-secondary)] mt-1 font-medium">{plt.desc}</p>
+                  <p className="text-[11px] text-[var(--text-secondary)] mt-1">{plt.desc}</p>
                 </div>
 
                 {/* 3-Way Tri-State Switch */}
-                <div className="grid grid-cols-3 gap-1.5 p-1 bg-[var(--bg-card)] border border-[var(--border-color)] rounded-xl">
+                <div className="grid grid-cols-3 gap-1 p-1 bg-[var(--bg-card)] border border-[var(--border-color)] rounded-xl">
                   <button
                     type="button"
                     onClick={() => handleSetPlatformStatus(plt.id, 'ENABLED')}
-                    className={`py-1.5 px-2 rounded-lg text-[10px] font-black transition-all cursor-pointer text-center ${
+                    className={`min-h-[38px] py-1.5 px-2 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer text-center ${
                       currentStatus === 'ENABLED'
-                        ? 'bg-emerald-600 text-white shadow-xs'
+                        ? 'bg-emerald-600 text-white'
                         : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                   >
@@ -476,9 +483,9 @@ export default function AdminPage() {
                   <button
                     type="button"
                     onClick={() => handleSetPlatformStatus(plt.id, 'COMING_SOON')}
-                    className={`py-1.5 px-2 rounded-lg text-[10px] font-black transition-all cursor-pointer text-center ${
+                    className={`min-h-[38px] py-1.5 px-2 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer text-center ${
                       currentStatus === 'COMING_SOON'
-                        ? 'bg-amber-500 text-slate-950 shadow-xs'
+                        ? 'bg-amber-500 text-slate-950'
                         : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                   >
@@ -487,9 +494,9 @@ export default function AdminPage() {
                   <button
                     type="button"
                     onClick={() => handleSetPlatformStatus(plt.id, 'DISABLED')}
-                    className={`py-1.5 px-2 rounded-lg text-[10px] font-black transition-all cursor-pointer text-center ${
+                    className={`min-h-[38px] py-1.5 px-2 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer text-center ${
                       currentStatus === 'DISABLED'
-                        ? 'bg-rose-600 text-white shadow-xs'
+                        ? 'bg-rose-600 text-white'
                         : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                   >
@@ -503,36 +510,38 @@ export default function AdminPage() {
       </div>
 
       {/* Master Scheduling Dispatcher Banner */}
-      <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-3xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-6 shadow-xl">
-        <div className="space-y-2 max-w-2xl">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2.5 bg-indigo-500/10 border border-indigo-500/20 rounded-xl text-indigo-600 dark:text-indigo-400">
-              <AlarmClock className="h-6 w-6" />
+      <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-5">
+        <div className="space-y-1.5 max-w-2xl">
+          <div className="flex items-center flex-wrap gap-2.5">
+            <div className="p-2 bg-indigo-500/10 border border-indigo-500/20 rounded-xl text-indigo-600 dark:text-indigo-400">
+              <AlarmClock className="h-5 w-5" />
             </div>
-            <h2 className="text-xl font-black text-[var(--text-primary)]">Scheduling Dispatcher Master Switch</h2>
-            <span className={`text-[10px] font-extrabold px-2.5 py-0.5 rounded-full uppercase tracking-wider ${
+            <h2 className="text-base sm:text-lg font-bold text-[var(--text-primary)]">Auto-Pilot Master Switch</h2>
+            <span className={`inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${
               dispatcherEnabled
                 ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30'
                 : 'bg-rose-500/15 text-rose-700 dark:text-rose-400 border border-rose-500/30'
             }`}>
-              {dispatcherEnabled ? 'Active for Users' : 'Disabled System-Wide'}
+              <span className={`w-1.5 h-1.5 rounded-full ${dispatcherEnabled ? 'bg-emerald-500' : 'bg-rose-500'}`} />
+              {dispatcherEnabled ? 'Active' : 'Disabled'}
             </span>
           </div>
           <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-            When this master toggle is <strong>ENABLED</strong>, the Scheduling Dispatcher appears in the user section, allowing creators to configure alarm-style calendar recurring auto-dispatches.
+            Controls whether creators can configure and run recurring Auto-Pilot schedules across the workspace.
           </p>
         </div>
 
         {/* Master Toggle Switch */}
-        <div className="flex items-center gap-3 shrink-0 bg-[var(--bg-input)] border border-[var(--border-color)] rounded-2xl p-4">
-          <div className="text-right">
-            <span className="text-xs font-bold text-[var(--text-primary)] block">Full Automation</span>
-            <span className="text-[10px] text-[var(--text-secondary)] block">{dispatcherEnabled ? 'ON' : 'OFF'}</span>
+        <div className="flex items-center justify-between md:justify-end gap-3 shrink-0 bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl p-3.5">
+          <div className="text-left md:text-right">
+            <span className="text-xs font-bold text-[var(--text-primary)] block">Global Auto-Pilot</span>
+            <span className="text-[11px] text-[var(--text-secondary)] block">{dispatcherEnabled ? 'ON' : 'OFF'}</span>
           </div>
           <button
             onClick={handleToggleMasterDispatcher}
             disabled={togglingMaster}
-            className="focus:outline-none transition-transform active:scale-95 text-indigo-500 disabled:opacity-50 cursor-pointer"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center focus:outline-none text-indigo-500 disabled:opacity-50 cursor-pointer"
+            aria-label="Toggle Global Auto-Pilot"
           >
             {dispatcherEnabled ? (
               <ToggleRight className="h-11 w-11 text-indigo-600 dark:text-indigo-400" />
@@ -543,26 +552,26 @@ export default function AdminPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Left Column: Dynamic Feature Flags */}
         <div className="lg:col-span-7 space-y-6">
-          <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-3xl p-6 space-y-6 shadow-xl">
-            <h2 className="text-md font-bold flex items-center gap-2 pb-3 border-b border-[var(--border-color)] text-[var(--text-primary)]">
-              <Settings className="h-4.5 w-4.5 text-indigo-500" />
-              Dynamic Feature Flags & Access Controls
+          <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-5 sm:p-6 space-y-5">
+            <h2 className="text-base font-bold flex items-center gap-2 pb-3 border-b border-[var(--border-color)] text-[var(--text-primary)]">
+              <Settings className="h-4 w-4 text-[#2563EB]" />
+              Feature Flags
             </h2>
 
             <div className="divide-y divide-[var(--border-color)]">
               {features.map((feat) => {
                 const isUpdating = updatingFeature === feat.feature;
                 return (
-                  <div key={feat.id} className="py-4 flex items-center justify-between first:pt-0 last:pb-0">
-                    <div className="space-y-1">
-                      <p className="text-sm font-bold text-[var(--text-primary)] capitalize">{feat.feature.replace('-', ' ')}</p>
-                      <span className="text-[10px] text-[var(--text-secondary)] font-semibold block uppercase">
-                        Requires Premium subscription: 
-                        <span className={`ml-1 font-extrabold ${feat.isPremium ? 'text-indigo-600 dark:text-indigo-400' : 'text-[var(--text-secondary)]'}`}>
-                          {feat.isPremium ? 'YES' : 'NO'}
+                  <div key={feat.id} className="py-3.5 flex items-center justify-between gap-4 first:pt-0 last:pb-0">
+                    <div className="space-y-0.5 min-w-0">
+                      <p className="text-sm font-semibold text-[var(--text-primary)] capitalize truncate">{feat.feature.replace('-', ' ')}</p>
+                      <span className="text-[11px] text-[var(--text-secondary)] block">
+                        Requires Premium: 
+                        <span className={`ml-1 font-bold ${feat.isPremium ? 'text-[#2563EB]' : 'text-[var(--text-secondary)]'}`}>
+                          {feat.isPremium ? 'Yes' : 'No'}
                         </span>
                       </span>
                     </div>
@@ -570,10 +579,11 @@ export default function AdminPage() {
                     <button
                       onClick={() => handleTogglePremium(feat.feature, feat.isPremium)}
                       disabled={isUpdating}
-                      className="focus:outline-none transition-transform active:scale-95 text-indigo-500 disabled:opacity-50 cursor-pointer"
+                      className="min-h-[44px] min-w-[44px] flex items-center justify-center focus:outline-none text-indigo-500 disabled:opacity-50 cursor-pointer shrink-0"
+                      aria-label={`Toggle ${feat.feature}`}
                     >
                       {feat.isPremium ? (
-                        <ToggleRight className="h-10 w-10 text-indigo-600 dark:text-indigo-400" />
+                        <ToggleRight className="h-10 w-10 text-[#2563EB]" />
                       ) : (
                         <ToggleLeft className="h-10 w-10 text-slate-400 dark:text-slate-600" />
                       )}
@@ -587,45 +597,45 @@ export default function AdminPage() {
 
         {/* Right Column: Dispatcher Cycle Trigger */}
         <div className="lg:col-span-5 space-y-6">
-          <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-3xl p-6 space-y-5 shadow-xl">
-            <h2 className="text-md font-bold flex items-center gap-2 pb-3 border-b border-[var(--border-color)] text-[var(--text-primary)]">
-              <Radio className="h-4.5 w-4.5 text-indigo-500" />
-              Scheduling Dispatcher Runner
+          <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-5 sm:p-6 space-y-4">
+            <h2 className="text-base font-bold flex items-center gap-2 pb-3 border-b border-[var(--border-color)] text-[var(--text-primary)]">
+              <Radio className="h-4 w-4 text-[#2563EB]" />
+              Manual Scheduler Run
             </h2>
 
             <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-              Manually trigger the full automation scheduling dispatcher. Evaluates active recurring schedules for qualified users and queues AI content generation jobs into BullMQ.
+              Manually run a cycle to evaluate active recurring schedules and enqueue upcoming content generation tasks.
             </p>
 
             <button
               onClick={handleTriggerDispatcherNow}
               disabled={runningDispatcher || !dispatcherEnabled}
-              className="w-full flex items-center justify-center gap-2 py-3 bg-[#2563EB] hover:bg-blue-700 text-white rounded-xl text-xs font-black transition-all shadow-md active:scale-95 cursor-pointer disabled:opacity-50"
+              className="min-h-[44px] w-full flex items-center justify-center gap-2 py-3 bg-[#2563EB] hover:bg-blue-700 text-white rounded-xl text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
             >
               {runningDispatcher ? (
                 <>
                   <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                  Running Scheduling Dispatcher...
+                  Running Cycle...
                 </>
               ) : (
                 <>
-                  <Zap className="h-4 w-4" /> Run Scheduling Dispatcher Engine
+                  <Zap className="h-4 w-4" /> Run Scheduler Now
                 </>
               )}
             </button>
 
             {reports.length > 0 && (
-              <div className="space-y-3 mt-6 pt-5 border-t border-[var(--border-color)]">
-                <span className="text-[10px] text-[var(--text-secondary)] font-bold uppercase tracking-wider block">Execution Log Reports</span>
+              <div className="space-y-3 mt-4 pt-4 border-t border-[var(--border-color)]">
+                <span className="text-[11px] text-[var(--text-secondary)] font-semibold uppercase tracking-wider block">Run Results</span>
                 <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
                   {reports.map((rep, idx) => (
-                    <div key={idx} className="bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl p-3 flex items-start justify-between gap-3 text-[10px]">
-                      <div className="space-y-1">
-                        <p className="font-semibold text-[var(--text-primary)]">{rep.name || 'Schedule Dispatch'}</p>
-                        {rep.userId && <p className="text-[var(--text-secondary)] font-mono">User: {rep.userId}</p>}
-                        {rep.postId && <p className="text-indigo-600 dark:text-indigo-400 font-mono">Post ID: {rep.postId}</p>}
+                    <div key={idx} className="bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl p-3 flex items-start justify-between gap-3 text-[11px]">
+                      <div className="space-y-1 min-w-0">
+                        <p className="font-semibold text-[var(--text-primary)] truncate">{rep.name || 'Scheduled Run'}</p>
+                        {rep.userId && <p className="text-[var(--text-secondary)] font-mono truncate">User: {rep.userId}</p>}
+                        {rep.postId && <p className="text-[#2563EB] font-mono truncate">Post ID: {rep.postId}</p>}
                       </div>
-                      <span className={`font-bold px-2 py-0.5 rounded-full uppercase tracking-wider ${
+                      <span className={`font-bold px-2 py-0.5 rounded-full uppercase tracking-wider shrink-0 ${
                         rep.status === 'SUCCESS'
                           ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30'
                           : 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30'
