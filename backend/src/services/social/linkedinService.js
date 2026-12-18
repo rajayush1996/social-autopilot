@@ -539,13 +539,12 @@ export class LinkedinAdapter extends SocialAdapter {
       }
     }
 
-    // Realistic fallback/simulation metrics based on time
     return {
-      views: 120,
-      likes: 1,
+      views: 0,
+      likes: 0,
       comments: 0,
       shares: 0,
-      engagementRate: '0.8%',
+      engagementRate: '0.0%',
       isLiveSynced: false,
     };
   }

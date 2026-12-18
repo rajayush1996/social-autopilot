@@ -29,6 +29,7 @@ import { encrypt, decrypt } from "../utils/encryption.js";
 import emailService from '../services/emailService.js';
 import { prisma } from '../config/db.js';
 import { defaultLinkedinAdapter } from '../services/social/linkedinService.js';
+import { getValidAccessToken } from '../services/auth/tokenManager.js';
 import ImageService from '../services/ai/imageService.js';
 import { extractBrandFromContent } from '../utils/brandExtractor.js';
 
@@ -569,6 +570,50 @@ export const deletePost = catchAsync(async (req, res) => {
 /**
  * Controller: Sync real-time engagement metrics (Likes, Comments, Shares, Reach) for a published post.
  */
+export async function resolveSyncedPostMetrics({
+  post,
+  userId,
+  getValidAccessTokenFn = getValidAccessToken,
+  decryptFn = decrypt,
+  linkedinAdapter = defaultLinkedinAdapter,
+}) {
+  const zeroMetrics = { views: 0, likes: 0, comments: 0, shares: 0, engagementRate: '0.0%', isLiveSynced: false };
+
+  const linkedinLog = post?.socialPostLogs?.find((l) => l.platform === SOCIAL_PLATFORM.LINKEDIN && l.status === 'SUCCESS');
+  if (!linkedinLog || !linkedinLog.externalPostId) {
+    return zeroMetrics;
+  }
+
+  let accessToken = null;
+  try {
+    accessToken = await getValidAccessTokenFn(
+      userId,
+      SOCIAL_PLATFORM.LINKEDIN,
+      linkedinLog.socialAccountId || linkedinLog.socialAccount?.id || null
+    );
+  } catch (tokenErr) {
+    const rawStoredToken = linkedinLog.socialAccount?.accessToken;
+    if (rawStoredToken) {
+      const candidate = decryptFn(rawStoredToken);
+      if (candidate && typeof candidate === 'string' && !candidate.includes(':')) {
+        accessToken = candidate;
+      }
+    }
+    if (!accessToken) {
+      logger.warn(`[AnalyticsSync] Could not resolve valid LinkedIn token for post ${post?.id}: ${tokenErr.message}`);
+    }
+  }
+
+  if (!accessToken) {
+    return zeroMetrics;
+  }
+
+  return linkedinAdapter.fetchPostEngagement({
+    accessToken,
+    externalPostId: linkedinLog.externalPostId,
+  });
+}
+
 export const syncPostMetrics = catchAsync(async (req, res) => {
   const { id } = req.params;
   const userId = req.user.id;
@@ -586,16 +631,7 @@ export const syncPostMetrics = catchAsync(async (req, res) => {
     throw new ApiError(HttpStatus.NOT_FOUND, 'Post not found.');
   }
 
-  let metrics = { views: 120, likes: 1, comments: 0, shares: 0, engagementRate: '0.8%', isLiveSynced: false };
-
-  const linkedinLog = post.socialPostLogs?.find((l) => l.platform === 'LINKEDIN' && l.status === 'SUCCESS');
-  if (linkedinLog && linkedinLog.externalPostId) {
-    const accessToken = linkedinLog.socialAccount?.accessToken;
-    metrics = await defaultLinkedinAdapter.fetchPostEngagement({
-      accessToken,
-      externalPostId: linkedinLog.externalPostId,
-    });
-  }
+  const metrics = await resolveSyncedPostMetrics({ post, userId });
 
   return successResponse(res, HttpStatus.OK, 'Post metrics synced successfully.', { metrics });
 });
