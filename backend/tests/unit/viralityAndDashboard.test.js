@@ -1,5 +1,6 @@
-import { test, describe } from 'node:test';
+import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert';
+import { prisma } from '../../src/config/db.js';
 import AnalyticsService from '../../src/services/analyticsService.js';
 import DashboardController from '../../src/controllers/dashboardController.js';
 
@@ -68,6 +69,36 @@ describe('⚡ Virality Intelligence & Dashboard Unit Tests', () => {
 
   // SCENARIO 4: Dedicated Dashboard Controller Endpoints
   describe('Scenario 4: Dedicated Dashboard Controller Endpoints', () => {
+    let restoreScenario4Stubs = () => {};
+
+    before(async () => {
+      try {
+        await prisma.$queryRaw`SELECT 1`;
+      } catch {
+        const origPost = {
+          findMany: prisma.post.findMany,
+          count: prisma.post.count,
+        };
+        const origUserFindUnique = prisma.user.findUnique;
+        const origSocialAccountFindMany = prisma.socialAccount.findMany;
+
+        prisma.post.findMany = async () => [];
+        prisma.post.count = async () => 0;
+        prisma.user.findUnique = async () => null;
+        prisma.socialAccount.findMany = async () => [];
+
+        restoreScenario4Stubs = () => {
+          Object.assign(prisma.post, origPost);
+          prisma.user.findUnique = origUserFindUnique;
+          prisma.socialAccount.findMany = origSocialAccountFindMany;
+        };
+      }
+    });
+
+    after(() => {
+      restoreScenario4Stubs();
+    });
+
     test('Heatmap endpoint returns 7-day schedule with 7 time slots', async () => {
       const req = { user: { id: 'test-user' } };
       let responseData = null;
