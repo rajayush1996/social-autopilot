@@ -85,7 +85,8 @@ export default function EngagementStudioPage() {
     const saved = localStorage.getItem('engagement_studio_settings');
     if (saved) {
       try {
-        setSettings(JSON.parse(saved));
+        const parsed = JSON.parse(saved) as Partial<EngagementSettings>;
+        queueMicrotask(() => setSettings((prev) => ({ ...prev, ...parsed })));
       } catch (e) {
         console.error('Failed to parse engagement settings:', e);
       }
@@ -93,7 +94,6 @@ export default function EngagementStudioPage() {
 
     // 2. Fetch User Role, Engagement Rules & Real Connected Accounts
     const initData = async () => {
-      setLoading(true);
       try {
         const [meRes, activeAccs, serverEngagement] = await Promise.all([
           ApiService.getMe(),
@@ -152,7 +152,10 @@ export default function EngagementStudioPage() {
 
   const currentRule = settings[activePlatform] || DEFAULT_SETTINGS.LINKEDIN;
 
-  const updateCurrentRule = (field: keyof PlatformEngagementRule, value: any) => {
+  const updateCurrentRule = <K extends keyof PlatformEngagementRule>(
+    field: K,
+    value: PlatformEngagementRule[K]
+  ) => {
     setSettings((prev) => ({
       ...prev,
       [activePlatform]: {

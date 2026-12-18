@@ -7,6 +7,7 @@ import { Sparkles, Mail, Lock, Eye, EyeOff, ShieldCheck, ArrowRight, ArrowLeft, 
 import ApiService from '@/services/apiService';
 import { useToast } from '@/context/ToastContext';
 import { STORAGE_KEYS } from '@/config/constants';
+import { getErrorMessage } from '@/utils/errorHelpers';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -44,9 +45,9 @@ export default function LoginPage() {
       } else {
         toast.error('Login failed: Token not received from server.');
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Login error:', err);
-      toast.error(err.response?.data?.message || 'Invalid email or password.');
+      toast.error(getErrorMessage(err, 'Invalid email or password.'));
     } finally {
       setLoading(false);
     }

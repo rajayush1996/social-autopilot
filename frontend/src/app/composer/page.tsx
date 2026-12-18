@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
+import { useIsClient } from '@/utils/useIsClient';
 import {
   Sparkles,
   Upload,
@@ -54,7 +55,8 @@ import LiquidUploadButton from '@/components/LiquidUploadButton';
 import PlatformIcon from '@/components/PlatformIcon';
 import ChannelTargetChips from '@/components/ChannelTargetChips';
 import CarouselSlideDeck from '@/components/CarouselSlideDeck';
-import { SocialAccount, User } from '@/lib/api';
+import { SocialAccount, User, type AIGeneratedResult } from '@/lib/api';
+import { getErrorMessage, type ApiLikeError } from '@/utils/errorHelpers';
 import OnboardingModal from '@/components/OnboardingModal';
 import { RichPromptEditor } from '@/components/RichPromptEditor';
 import {
@@ -146,7 +148,9 @@ export default function ComposerPage() {
   const setHashtagCount = (val: string) => dispatch(setHashtagCountAction(val));
   const setFormatStyle = (val: string) => dispatch(setFormatStyleAction(val));
   const setContentLength = (val: string) => dispatch(setContentLengthAction(val));
-  const setGeneratedDrafts = (drafts: any) => {
+  const setGeneratedDrafts = (
+    drafts: Record<string, string> | ((prev: Record<string, string>) => Record<string, string>)
+  ) => {
     if (typeof drafts === 'function') {
       const next = drafts(reduxComposer.generatedDrafts);
       dispatch(setAllDraftsAction(next));
@@ -161,7 +165,7 @@ export default function ComposerPage() {
   const [mediaMode, setMediaMode] = useState<'AI_IMAGE' | 'UPLOAD' | 'NONE'>('AI_IMAGE');
   const [generatingAiImage, setGeneratingAiImage] = useState<boolean>(false);
   const [aiImagePrompt, setAiImagePrompt] = useState<string>('');
-  const [extractedVisualMeta, setExtractedVisualMeta] = useState<any>(null);
+  const [extractedVisualMeta, setExtractedVisualMeta] = useState<AIGeneratedResult['visualMeta']>(null);
   const [renderTypography, setRenderTypography] = useState<boolean>(true);
   const [imageAspectRatio, setImageAspectRatio] = useState<ImageAspectRatio>(IMAGE_ASPECT_RATIOS.SQUARE);
   const [firstComment, setFirstComment] = useState<string>('');
@@ -175,7 +179,7 @@ export default function ComposerPage() {
 
   const [isFullscreenPreview, setIsFullscreenPreview] = useState(false);
   const [selectedPreviewPlatform, setSelectedPreviewPlatform] = useState<PlatformKey>('LINKEDIN');
-  const [portalMounted, setPortalMounted] = useState(false);
+  const portalMounted = useIsClient();
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [mobileTab, setMobileTab] = useState<'WRITE' | 'PREVIEW' | 'SCHEDULE'>('WRITE');
 
@@ -286,9 +290,11 @@ export default function ComposerPage() {
       }
 
       if (scheduleTimeParam === 'today-peak' || scheduleParam === 'peak') {
-        setPublishMode('SCHEDULE');
-        setScheduledDate(getNextPeakScheduleValue());
-        toast.info('Auto-filled with 5:45 PM Peak Window');
+        queueMicrotask(() => {
+          setPublishMode('SCHEDULE');
+          setScheduledDate(getNextPeakScheduleValue());
+          toast.info('Auto-filled with 5:45 PM Peak Window');
+        });
       }
 
       if (repurposeParam) {
@@ -435,10 +441,6 @@ export default function ComposerPage() {
   };
 
   useEffect(() => {
-    setPortalMounted(true);
-  }, []);
-
-  useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setIsFullscreenPreview(false);
     };
@@ -562,22 +564,22 @@ export default function ComposerPage() {
 
       if (Array.isArray(accounts)) {
         setConnectedAccounts(accounts);
-        const activeAccounts = accounts.filter((acc: any) => acc.isActive !== false);
+        const activeAccounts = accounts.filter((acc) => acc.isActive !== false);
         const activePlatforms = activeAccounts
-          .map((acc: any) => acc.platform.toUpperCase() as PlatformKey)
-          .filter((p: PlatformKey) => userAllowed.includes(p));
+          .map((acc) => acc.platform.toUpperCase() as PlatformKey)
+          .filter((p) => userAllowed.includes(p));
         setConnectedPlatforms(activePlatforms);
 
         // Auto-select single-account destinations only. Platforms with multiple accounts start with 0 selected
-        const activeIds = activeAccounts.map((a: any) => a.id);
+        const activeIds = activeAccounts.map((a) => a.id);
         const singleAccountIds = activeAccounts
-          .filter((acc: any) => {
+          .filter((acc) => {
             const platAccounts = activeAccounts.filter(
-              (a: any) => a.platform?.toUpperCase() === acc.platform?.toUpperCase()
+              (a) => a.platform?.toUpperCase() === acc.platform?.toUpperCase()
             );
             return platAccounts.length === 1;
           })
-          .map((a: any) => a.id);
+          .map((a) => a.id);
 
         setSelectedAccountIds((prev) =>
           prev.length > 0 ? prev.filter((id) => activeIds.includes(id)) : singleAccountIds
@@ -606,7 +608,9 @@ export default function ComposerPage() {
 
   useEffect(() => {
     socketClient.connect();
-    fetchAccounts();
+    queueMicrotask(() => {
+      void fetchAccounts();
+    });
     window.addEventListener('focus', fetchAccounts);
     const pollInterval = setInterval(fetchAccounts, CONFIG.POLLING_INTERVAL_MS);
 
@@ -670,7 +674,13 @@ export default function ComposerPage() {
   const [isEnhancing, setIsEnhancing] = useState(false);
 
   const [diagnosingVirality, setDiagnosingVirality] = useState(false);
-  const [viralityResult, setViralityResult] = useState<any>(null);
+  const [viralityResult, setViralityResult] = useState<
+    (Awaited<ReturnType<typeof ApiService.diagnosePost>> & {
+      score?: number;
+      hookScore?: number;
+      improvedHook?: string;
+    }) | null
+  >(null);
 
   const handleDiagnoseVirality = async (platform: PlatformKey) => {
     const draft = generatedDrafts[platform] || topic;
@@ -685,8 +695,8 @@ export default function ComposerPage() {
         setViralityResult(res);
         toast.success(`Virality Score: ${res.viralityScore}/100!`);
       }
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Failed to diagnose virality.');
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Failed to diagnose virality.'));
     } finally {
       setDiagnosingVirality(false);
     }
@@ -699,7 +709,7 @@ export default function ComposerPage() {
     }
     setIsEnhancing(true);
     try {
-      const result: any = await ApiService.enhancePrompt(topic, platforms[0] || 'GENERAL', tone);
+      const result = await ApiService.enhancePrompt(topic, platforms[0] || 'GENERAL', tone);
       if (result.enhancedPrompt) {
         setTopic(result.enhancedPrompt);
         if (result.angles && result.angles.length > 0) {
@@ -709,8 +719,8 @@ export default function ComposerPage() {
           toast.success('Prompt magic-enhanced!');
         }
       }
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to enhance prompt.');
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Failed to enhance prompt.'));
     } finally {
       setIsEnhancing(false);
     }
@@ -738,8 +748,8 @@ export default function ComposerPage() {
       } else {
         toast.error('Failed to generate AI image.');
       }
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Failed to generate AI image.');
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Failed to generate AI image.'));
     } finally {
       setGeneratingAiImage(false);
     }
@@ -767,17 +777,18 @@ export default function ComposerPage() {
         }
       });
 
-      const generated: any = await ApiService.generateAiContent(
+      const generated = (await ApiService.generateAiContent(
         finalTopic, tone, platforms,
         { emojiDensity, hashtagCount, formatStyle, contentLength, articleUrl: inputSource === 'URL' ? articleUrl : '' }
-      );
+      )) as AIGeneratedResult & Record<string, unknown>;
 
       if (generated) {
-        const draftMap = generated.adaptedPosts || generated;
+        const draftMap: Record<string, string | undefined> = generated.adaptedPosts || {};
         setGeneratedDrafts(
           platforms.reduce<Record<string, string>>((drafts, platform) => {
-            let draft = draftMap[platform] || generated[platform] || generated.content || '';
-            draft = draft.replace(/\[([^\]]+)\]\(((?:https?:\/\/|www\.)[^\s)]+)\)/gi, (m: any, g1: any, g2: string) => g2.startsWith('www.') ? `https://${g2}` : g2);
+            const directVal = generated[platform];
+            let draft = draftMap[platform] || (typeof directVal === 'string' ? directVal : '') || generated.content || '';
+            draft = draft.replace(/\[([^\]]+)\]\(((?:https?:\/\/|www\.)[^\s)]+)\)/gi, (_m: string, _g1: string, g2: string) => g2.startsWith('www.') ? `https://${g2}` : g2);
 
             if (platform === 'INSTAGRAM' || platform === 'X') {
               draft = draft.replace(/\*\*(.*?)\*\*/g, '$1').replace(/\*(.*?)\*/g, '$1');
@@ -836,9 +847,9 @@ export default function ComposerPage() {
           setMobileTab('PREVIEW');
         }
       }
-    } catch (err: any) {
-      if (err.response?.status === 429) setAiLimitReached(true);
-      else toast.error(err.response?.data?.message || 'Failed to generate content.');
+    } catch (err: unknown) {
+      if ((err as ApiLikeError)?.response?.status === 429) setAiLimitReached(true);
+      else toast.error(getErrorMessage(err, 'Failed to generate content.'));
     } finally {
       setGenerating(false);
     }
@@ -917,8 +928,8 @@ export default function ComposerPage() {
       setMediaType(null);
       setScheduledDate('');
       setFirstComment('');
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Failed to schedule post.');
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Failed to schedule post.'));
     } finally {
       setSubmitting(false);
     }
@@ -1684,7 +1695,7 @@ export default function ComposerPage() {
                                 <span>{extractedVisualMeta.categoryPill || 'VISUAL BLUEPRINT'}</span>
                               </span>
                               <span className="text-[10px] text-[var(--text-secondary)] font-medium truncate max-w-[200px]" title={extractedVisualMeta.heroHook}>
-                                Hook: "{extractedVisualMeta.heroHook?.slice(0, 32)}..."
+                                Hook: &ldquo;{extractedVisualMeta.heroHook?.slice(0, 32)}...&rdquo;
                               </span>
                             </div>
                           )}
@@ -2096,7 +2107,7 @@ export default function ComposerPage() {
                     {viralityResult.improvedHook && (
                       <div className="p-2.5 bg-[var(--bg-card)] border border-blue-500/20 rounded-xl space-y-1">
                         <span className="text-[10px] text-[#2563EB] font-extrabold uppercase tracking-wider block">Suggested Opening Line:</span>
-                        <p className="text-xs font-medium text-[var(--text-primary)] italic">"{viralityResult.improvedHook}"</p>
+                        <p className="text-xs font-medium text-[var(--text-primary)] italic">&ldquo;{viralityResult.improvedHook}&rdquo;</p>
                       </div>
                     )}
                   </div>

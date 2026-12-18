@@ -23,6 +23,7 @@ import {
   KeyRound
 } from 'lucide-react';
 import ApiService from '@/services/apiService';
+import { getErrorMessage } from '@/utils/errorHelpers';
 import { User, SocialAccount } from '@/lib/api';
 import { useToast } from '@/context/ToastContext';
 import LoadingScreen from '@/components/LoadingScreen';
@@ -75,7 +76,9 @@ export default function ProfilePage() {
   };
 
   useEffect(() => {
-    fetchProfileData();
+    queueMicrotask(() => {
+      void fetchProfileData();
+    });
   }, []);
 
   const handleSaveProfile = async (e: React.FormEvent) => {
@@ -91,9 +94,9 @@ export default function ProfilePage() {
       });
       setUser(updated);
       toast.success('Profile details saved successfully!');
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to save profile:', err);
-      toast.error(err.response?.data?.message || 'Failed to update profile.');
+      toast.error(getErrorMessage(err, 'Failed to update profile.'));
     } finally {
       setUpdatingProfile(false);
     }
@@ -105,9 +108,9 @@ export default function ProfilePage() {
       const updatedUser = await ApiService.updateUserPlan('me', targetPlan);
       setUser(updatedUser);
       toast.success(`Account subscription plan tier updated to ${targetPlan}!`);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to update plan:', err);
-      toast.error(err.response?.data?.message || 'Failed to update plan.');
+      toast.error(getErrorMessage(err, 'Failed to update plan.'));
     } finally {
       setUpgradingPlan(null);
     }
@@ -126,12 +129,12 @@ export default function ProfilePage() {
         uniqueId: targetUniqueId.trim(),
         freeCreditValue: Number(freeCreditValue),
       });
-      toast.success(`Granted ${freeCreditValue} AI Credits to user "${result.user.name || result.user.email}"!`);
+      toast.success(`Granted ${freeCreditValue} AI Credits to user "${result.user?.name || result.user?.email || targetUniqueId}"!`);
       setTargetUniqueId('');
       fetchProfileData();
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to grant AI credits:', err);
-      toast.error(err.response?.data?.message || 'Failed to grant AI credits.');
+      toast.error(getErrorMessage(err, 'Failed to grant AI credits.'));
     } finally {
       setGrantingCredits(false);
     }

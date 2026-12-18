@@ -43,10 +43,10 @@ apiClient.interceptors.request.use(
 let isRefreshing = false;
 let failedQueue: Array<{
   resolve: (token: string) => void;
-  reject: (error: any) => void;
+  reject: (error: unknown) => void;
 }> = [];
 
-const processQueue = (error: any, token: string | null = null) => {
+const processQueue = (error: unknown, token: string | null = null) => {
   failedQueue.forEach((prom) => {
     if (error) {
       prom.reject(error);
@@ -158,7 +158,18 @@ apiClient.interceptors.response.use(
       const errorMessage =
         data?.message ||
         data?.error ||
-        (Array.isArray(data?.errors) ? data.errors.map((e: any) => e.msg || e.message || e).join(', ') : null) ||
+        (Array.isArray(data?.errors)
+          ? data.errors
+              .map((e: unknown) => {
+                if (typeof e === 'string') return e;
+                if (e && typeof e === 'object') {
+                  const errItem = e as { msg?: string; message?: string };
+                  return errItem.msg || errItem.message || JSON.stringify(e);
+                }
+                return String(e);
+              })
+              .join(', ')
+          : null) ||
         error.message ||
         'API server failed to process request. Please try again.';
 
@@ -246,6 +257,15 @@ export interface Post {
   aiPrompt: string | null;
   tone?: string | null;
   formatStyle?: string | null;
+  format?: string | null;
+  firstComment?: string | null;
+  views?: number;
+  impressions?: number;
+  likes?: number;
+  comments?: number;
+  shares?: number;
+  engagementRate?: string;
+  isLiveSynced?: boolean;
   createdAt: string;
   updatedAt: string;
   socialPostLogs?: SocialPostLog[];
@@ -264,7 +284,17 @@ export interface AIGeneratedResult {
   INSTAGRAM?: string;
   LINKEDIN?: string;
   X?: string;
+  FACEBOOK?: string;
   content?: string;
+  adaptedPosts?: Record<string, string>;
+  visualMeta?: {
+    brandName?: string;
+    coreSubject?: string;
+    niche?: string;
+    visualPrompt?: string;
+    categoryPill?: string;
+    heroHook?: string;
+  } | null;
   modelUsed?: string;
   tokensUsed?: number;
   aiCreditsRemaining: number;

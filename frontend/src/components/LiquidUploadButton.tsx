@@ -4,6 +4,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Upload, X, CheckCircle2, Film, Image as ImageIcon, Sparkles, CloudUpload, Eye } from 'lucide-react';
 import ApiService from '@/services/apiService';
 import { useToast } from '@/context/ToastContext';
+import { getErrorMessage } from '@/utils/errorHelpers';
 
 interface LiquidUploadButtonProps {
   onUploadSuccess: (fileUrl: string, mediaType: 'IMAGE' | 'VIDEO') => void;
@@ -37,25 +38,27 @@ export default function LiquidUploadButton({
   const toast = useToast();
 
   useEffect(() => {
-    if (!currentMediaUrl && !multiMode) {
-      if (localPreviewUrl && localPreviewUrl.startsWith('blob:')) {
-        URL.revokeObjectURL(localPreviewUrl);
+    queueMicrotask(() => {
+      if (!currentMediaUrl && !multiMode) {
+        if (localPreviewUrl && localPreviewUrl.startsWith('blob:')) {
+          URL.revokeObjectURL(localPreviewUrl);
+        }
+        setSelectedFile(null);
+        setLocalPreviewUrl('');
+        setMediaType(null);
+        setIsUploaded(false);
+        setRemoteUrl('');
+        setProgress(0);
+        if (fileInputRef.current) {
+          fileInputRef.current.value = '';
+        }
+      } else if (currentMediaUrl && !localPreviewUrl && !multiMode) {
+        setLocalPreviewUrl(currentMediaUrl);
+        setIsUploaded(true);
+        setRemoteUrl(currentMediaUrl);
       }
-      setSelectedFile(null);
-      setLocalPreviewUrl('');
-      setMediaType(null);
-      setIsUploaded(false);
-      setRemoteUrl('');
-      setProgress(0);
-      if (fileInputRef.current) {
-        fileInputRef.current.value = '';
-      }
-    } else if (currentMediaUrl && !localPreviewUrl && !multiMode) {
-      setLocalPreviewUrl(currentMediaUrl);
-      setIsUploaded(true);
-      setRemoteUrl(currentMediaUrl);
-    }
-  }, [currentMediaUrl, multiMode]);
+    });
+  }, [currentMediaUrl, localPreviewUrl, multiMode]);
 
   // Handle file selection and auto-upload immediately to Cloudflare R2
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -121,9 +124,9 @@ export default function LiquidUploadButton({
           }
         }, 200);
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Media upload error:', err);
-      toast.error(err.response?.data?.message || 'Failed to upload media to Cloudflare R2.');
+      toast.error(getErrorMessage(err, 'Failed to upload media to Cloudflare R2.'));
       setUploading(false);
       setProgress(0);
     }

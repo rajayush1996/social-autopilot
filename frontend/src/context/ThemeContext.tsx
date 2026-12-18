@@ -16,25 +16,18 @@ const ThemeContext = createContext<ThemeContextType>({
 
 export const ThemeProvider = ({ children }: { children: React.ReactNode }) => {
   const [theme, setTheme] = useState<Theme>('light');
-  const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
-    setMounted(true);
-    const savedTheme = localStorage.getItem('app_theme') as Theme;
-    if (savedTheme === 'light' || savedTheme === 'dark') {
-      setTheme(savedTheme);
-      if (savedTheme === 'light') {
-        document.documentElement.classList.add('light', 'theme-light');
-        document.documentElement.classList.remove('dark', 'theme-dark');
-      } else {
-        document.documentElement.classList.add('dark', 'theme-dark');
-        document.documentElement.classList.remove('light', 'theme-light');
-      }
-    } else {
-      // Default to Light Mode on first visit
-      setTheme('light');
+    const savedTheme = localStorage.getItem('app_theme') as Theme | null;
+    const activeTheme: Theme = savedTheme === 'dark' ? 'dark' : 'light';
+
+    if (activeTheme === 'light') {
       document.documentElement.classList.add('light', 'theme-light');
       document.documentElement.classList.remove('dark', 'theme-dark');
+    } else {
+      document.documentElement.classList.add('dark', 'theme-dark');
+      document.documentElement.classList.remove('light', 'theme-light');
+      queueMicrotask(() => setTheme('dark'));
     }
   }, []);
 

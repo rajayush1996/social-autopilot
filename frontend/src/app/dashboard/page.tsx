@@ -25,10 +25,6 @@ export default function DashboardPage() {
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [copilotOpen, setCopilotOpen] = useState(false);
 
-  useEffect(() => {
-    fetchDashboardData();
-  }, []);
-
   const fetchDashboardData = async () => {
     try {
       const [profile, linkedAccounts, postsList] = await Promise.all([
@@ -55,6 +51,38 @@ export default function DashboardPage() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      ApiService.getMe(),
+      ApiService.getConnectedAccounts(),
+      ApiService.getPosts(),
+    ])
+      .then(([profile, linkedAccounts, postsList]) => {
+        if (!active) return;
+        setUser(profile);
+        setAccounts(linkedAccounts);
+        setPosts(postsList);
+        if (
+          profile &&
+          !profile.brandContext &&
+          !localStorage.getItem('onboarding_completed') &&
+          !localStorage.getItem('onboarding_dismissed')
+        ) {
+          setShowOnboarding(true);
+        }
+      })
+      .catch((err) => {
+        console.error('Failed to load dashboard data:', err);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleRefreshWorkspace = async () => {
     setSyncing(true);

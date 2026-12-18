@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
+import { useIsClient } from '@/utils/useIsClient';
 import {
   Calendar,
   Trash2,
@@ -36,7 +37,9 @@ import { useToast } from '@/context/ToastContext';
 import {
   DEFAULT_ALLOWED_PLATFORMS,
   PLATFORM_REGISTRY,
+  type PlatformKey,
 } from '@/constants/platforms';
+import { getErrorMessage } from '@/utils/errorHelpers';
 import { formatDateTime, formatDate } from '@/utils/date';
 import { resolveUploadedMediaType, shouldDeleteInsteadOfCancel } from '@/utils/postHelpers';
 import CarouselSlideDeck, { parseCarouselSlides } from '@/components/CarouselSlideDeck';
@@ -122,11 +125,11 @@ export default function PostsPage() {
   const [selectedPlatformFilter, setSelectedPlatformFilter] = useState<'ALL' | 'LINKEDIN' | 'INSTAGRAM' | 'X' | 'FACEBOOK'>('ALL');
   const [allowedPlatforms, setAllowedPlatforms] = useState<string[]>([...DEFAULT_ALLOWED_PLATFORMS]);
   const [connectedPlatforms, setConnectedPlatforms] = useState<string[]>([]);
-  const [viralityDiagnosis, setViralityDiagnosis] = useState<any>(null);
+  const [viralityDiagnosis, setViralityDiagnosis] = useState<Awaited<ReturnType<typeof ApiService.diagnosePost>> | null>(null);
   const [diagnosingVirality, setDiagnosingVirality] = useState(false);
   
   // Modal / Drawer state
-  const [portalMounted, setPortalMounted] = useState(false);
+  const portalMounted = useIsClient();
   const [selectedPost, setSelectedPost] = useState<Post | null>(null);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
   const [retryingId, setRetryingId] = useState<string | null>(null);
@@ -151,8 +154,8 @@ export default function PostsPage() {
     try {
       const metrics = await ApiService.syncPostMetrics(postId);
       if (metrics) {
-        setSelectedPost((prev) => (prev && prev.id === postId ? { ...prev, ...metrics } as any : prev));
-        setPosts((prev) => prev.map((p) => (p.id === postId ? ({ ...p, ...metrics } as any) : p)));
+        setSelectedPost((prev) => (prev && prev.id === postId ? { ...prev, ...metrics } : prev));
+        setPosts((prev) => prev.map((p) => (p.id === postId ? { ...p, ...metrics } : p)));
         toast.success(metrics.isLiveSynced ? 'Live metrics synced from LinkedIn API!' : 'Engagement metrics updated!');
       }
     } catch (err) {
@@ -182,8 +185,8 @@ export default function PostsPage() {
     setUploadingMediaId(postId);
     try {
       const uploadRes = await ApiService.uploadMedia(file);
-      const url = (uploadRes as any)?.fileUrl || (uploadRes as any)?.url;
-      const mediaType = resolveUploadedMediaType(uploadRes as any);
+      const url = uploadRes?.fileUrl || (uploadRes as { url?: string })?.url;
+      const mediaType = resolveUploadedMediaType(uploadRes);
       if (url) {
         await ApiService.updatePostMedia(postId, [url], mediaType);
         setSelectedPost((prev) => (prev && prev.id === postId ? { ...prev, mediaUrls: [url], mediaType } : prev));
@@ -274,8 +277,9 @@ export default function PostsPage() {
   };
 
   useEffect(() => {
-    setPortalMounted(true);
-    fetchPosts();
+    queueMicrotask(() => {
+      void fetchPosts();
+    });
 
     Promise.all([
       ApiService.getMe().catch(() => null),
@@ -286,8 +290,8 @@ export default function PostsPage() {
       }
       if (Array.isArray(accs)) {
         const active = accs
-          .filter((a: any) => a.isActive !== false)
-          .map((a: any) => a.platform?.toUpperCase());
+          .filter((a) => a.isActive !== false)
+          .map((a) => a.platform?.toUpperCase());
         setConnectedPlatforms(active);
       }
     });
@@ -355,9 +359,9 @@ export default function PostsPage() {
       toast.success('Post re-queued for publishing!');
       fetchPosts();
       if (selectedPost?.id === postId) setSelectedPost(null);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Retry Error:', err);
-      toast.error(err.response?.data?.message || 'Failed to retry post execution.');
+      toast.error(getErrorMessage(err, 'Failed to retry post execution.'));
     } finally {
       setRetryingId(null);
     }
@@ -375,7 +379,7 @@ export default function PostsPage() {
 
     let platformMatch = true;
     if (selectedPlatformFilter !== 'ALL') {
-      platformMatch = post.targetPlatforms?.includes(selectedPlatformFilter as any);
+      platformMatch = post.targetPlatforms?.includes(selectedPlatformFilter as PlatformKey);
     }
 
     let searchMatch = true;
@@ -390,7 +394,7 @@ export default function PostsPage() {
 
   const getPostFormatBadge = (post: Post) => {
     const textToAnalyze = getPostPreviewText(post.content || '');
-    const formatProp = (post as any).formatStyle || (post as any).format;
+    const formatProp = post.formatStyle || post.format;
     const isExplicitCarousel = formatProp && ['CAROUSEL', 'SLIDES', 'SLIDE_BY_SLIDE'].includes(String(formatProp).toUpperCase());
     const slides = parseCarouselSlides(textToAnalyze);
     const isCarouselContent = slides.length > 1 || /(?:SLIDE|Slide|\bSlide\b)\s*\d+/i.test(textToAnalyze);
@@ -535,13 +539,13 @@ export default function PostsPage() {
                   const isSelected = selectedPlatformFilter === key;
                   const count = key === 'ALL'
                     ? posts.length
-                    : posts.filter((p) => p.targetPlatforms?.includes(key as any)).length;
+                    : posts.filter((p) => p.targetPlatforms?.includes(key as PlatformKey)).length;
 
                   return (
                     <button
                       key={key}
                       type="button"
-                      onClick={() => setSelectedPlatformFilter(key as any)}
+                      onClick={() => setSelectedPlatformFilter(key as typeof selectedPlatformFilter)}
                       className={`min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer border whitespace-nowrap shrink-0 ${
                         isSelected
                           ? 'bg-[#2563EB] text-white border-[#2563EB] shadow-xs'
@@ -1216,7 +1220,7 @@ export default function PostsPage() {
                       <div>
                         <p className="font-bold text-[var(--text-primary)] text-xs">Auto-Post First Comment (Reach Protection)</p>
                         <p className="text-[11px] leading-relaxed text-[var(--text-secondary)] font-mono bg-[var(--bg-card)] p-2 rounded-lg border border-[var(--border-color)] mt-1">
-                          {(selectedPost as any).firstComment || (selectedPost.aiPrompt?.includes('FirstComment:') ? selectedPost.aiPrompt.split('FirstComment:')[1]?.trim() : '💬 Official product links & Call-To-Action posted as first comment 4s after publication.')}
+                          {selectedPost.firstComment || (selectedPost.aiPrompt?.includes('FirstComment:') ? selectedPost.aiPrompt.split('FirstComment:')[1]?.trim() : '💬 Official product links & Call-To-Action posted as first comment 4s after publication.')}
                         </p>
                       </div>
                     </div>
@@ -1250,7 +1254,7 @@ export default function PostsPage() {
                           <Eye className="w-3 h-3 text-[#2563EB]" /> Reach
                         </span>
                         <p className="text-sm font-extrabold text-[var(--text-primary)] mt-0.5">
-                          {(selectedPost as any).views || (selectedPost as any).impressions || 0}
+                          {selectedPost.views || selectedPost.impressions || 0}
                         </p>
                       </div>
 
@@ -1259,7 +1263,7 @@ export default function PostsPage() {
                           <ThumbsUp className="w-3 h-3 text-blue-500" /> Likes
                         </span>
                         <p className="text-sm font-extrabold text-[var(--text-primary)] mt-0.5">
-                          {(selectedPost as any).likes || 0}
+                          {selectedPost.likes || 0}
                         </p>
                       </div>
 
@@ -1268,7 +1272,7 @@ export default function PostsPage() {
                           <MessageSquare className="w-3 h-3 text-emerald-500" /> Comments
                         </span>
                         <p className="text-sm font-extrabold text-[var(--text-primary)] mt-0.5">
-                          {(selectedPost as any).comments || 0}
+                          {selectedPost.comments || 0}
                         </p>
                       </div>
 
@@ -1277,7 +1281,7 @@ export default function PostsPage() {
                           <Share2 className="w-3 h-3 text-purple-500" /> Shares
                         </span>
                         <p className="text-sm font-extrabold text-[var(--text-primary)] mt-0.5">
-                          {(selectedPost as any).shares || 0}
+                          {selectedPost.shares || 0}
                         </p>
                       </div>
                     </div>

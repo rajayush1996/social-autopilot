@@ -1,5 +1,5 @@
-import { apiClient, User, SocialAccount, Post, AIGeneratePayload, AIGeneratedResult, UploadResponse } from '@/lib/api';
-import CONFIG from '@/config';
+import type { AxiosRequestConfig } from 'axios';
+import { apiClient, User, SocialAccount, Post, AIGeneratedResult, UploadResponse } from '@/lib/api';
 import { API_ENDPOINTS } from '@/config/constants';
 import type { PlatformId } from '@/config/platforms';
 import { IMAGE_ASPECT_RATIOS, type ImageAspectRatio } from '@/constants/platforms';
@@ -47,19 +47,19 @@ export class ApiService {
   /**
    * Generic HTTP passthrough helpers
    */
-  static async get<T = any>(url: string, config?: any) {
+  static async get<T = unknown>(url: string, config?: AxiosRequestConfig) {
     return apiClient.get<T>(url, config);
   }
 
-  static async post<T = any>(url: string, data?: any, config?: any) {
+  static async post<T = unknown>(url: string, data?: unknown, config?: AxiosRequestConfig) {
     return apiClient.post<T>(url, data, config);
   }
 
-  static async put<T = any>(url: string, data?: any, config?: any) {
+  static async put<T = unknown>(url: string, data?: unknown, config?: AxiosRequestConfig) {
     return apiClient.put<T>(url, data, config);
   }
 
-  static async delete<T = any>(url: string, config?: any) {
+  static async delete<T = unknown>(url: string, config?: AxiosRequestConfig) {
     return apiClient.delete<T>(url, config);
   }
 
@@ -135,7 +135,7 @@ export class ApiService {
   /**
    * Trigger immediate execution of a specific schedule
    */
-  static async runScheduleNow(id: string, updateExistingPostId?: string): Promise<any> {
+  static async runScheduleNow(id: string, updateExistingPostId?: string): Promise<Record<string, unknown>> {
     const response = await apiClient.post(API_ENDPOINTS.RUN_SCHEDULE_NOW(id), { updateExistingPostId });
     return response.data?.data;
   }
@@ -151,7 +151,7 @@ export class ApiService {
   /**
    * Admin: Trigger full dispatcher execution cycle
    */
-  static async triggerDispatcherCycle(): Promise<any> {
+  static async triggerDispatcherCycle(): Promise<Record<string, unknown>> {
     const response = await apiClient.post(API_ENDPOINTS.ADMIN_TRIGGER_DISPATCHER);
     return response.data?.data;
   }
@@ -276,7 +276,15 @@ export class ApiService {
   /**
    * Magic AI Prompt Enhancer: Expands a raw 2-3 word thought into an optimized prompt
    */
-  static async enhancePrompt(rawThought: string, platform: string = 'GENERAL', tone: string = 'ENGAGING'): Promise<{ enhancedPrompt: string; originalThought: string }> {
+  static async enhancePrompt(
+    rawThought: string,
+    platform: string = 'GENERAL',
+    tone: string = 'ENGAGING'
+  ): Promise<{
+    enhancedPrompt: string;
+    originalThought: string;
+    angles?: Array<{ id: string; badge: string; title: string; prompt: string }>;
+  }> {
     const response = await apiClient.post('/api/posts/enhance-prompt', {
       rawThought,
       platform,
@@ -335,7 +343,7 @@ export class ApiService {
   /**
    * Retry / Republish a failed post
    */
-  static async retryPost(postId: string): Promise<any> {
+  static async retryPost(postId: string): Promise<Record<string, unknown>> {
     const response = await apiClient.post(`/api/posts/${postId}/retry`);
     return response.data?.data;
   }
@@ -343,7 +351,7 @@ export class ApiService {
   /**
    * Update an existing post (content, media, or status)
    */
-  static async updatePost(postId: string, data: any): Promise<any> {
+  static async updatePost(postId: string, data: Partial<Post> & Record<string, unknown>): Promise<Post> {
     const response = await apiClient.patch(`/api/posts/${postId}`, data);
     return response.data?.data?.post || response.data?.data;
   }
@@ -351,7 +359,7 @@ export class ApiService {
   /**
    * Publish a post immediately
    */
-  static async publishPost(postId: string): Promise<any> {
+  static async publishPost(postId: string): Promise<Record<string, unknown>> {
     const response = await apiClient.post(`/api/posts/${postId}/retry`);
     return response.data?.data;
   }
@@ -359,7 +367,7 @@ export class ApiService {
   /**
    * Delete a post from database and queue
    */
-  static async deletePost(postId: string): Promise<any> {
+  static async deletePost(postId: string): Promise<Record<string, unknown>> {
     const response = await apiClient.delete(`/api/posts/${postId}`);
     return response.data?.data;
   }
@@ -367,7 +375,7 @@ export class ApiService {
   /**
    * Manually trigger overdue posts synchronization
    */
-  static async triggerSchedulerSync(): Promise<any> {
+  static async triggerSchedulerSync(): Promise<Record<string, unknown>> {
     const response = await apiClient.post(API_ENDPOINTS.TRIGGER_SCHEDULER);
     return response.data?.data;
   }
@@ -381,7 +389,7 @@ export class ApiService {
     userId: string;
     autopilotEnabled?: boolean;
     brandContext?: string;
-  }): Promise<any> {
+  }): Promise<Record<string, unknown>> {
     const response = await apiClient.post(API_ENDPOINTS.UPDATE_SETTINGS, payload);
     return response.data?.data;
   }
@@ -405,7 +413,7 @@ export class ApiService {
   /**
    * Manually execute the daily Autopilot generation cycle immediately (Admin control)
    */
-  static async triggerAutopilotCycle(): Promise<any> {
+  static async triggerAutopilotCycle(): Promise<unknown[]> {
     const response = await apiClient.post(API_ENDPOINTS.TRIGGER_AUTOPILOT);
     return response.data?.data?.reports || [];
   }
@@ -415,7 +423,7 @@ export class ApiService {
   /**
    * Register a new user profile
    */
-  static async register(payload: any): Promise<any> {
+  static async register(payload: { name: string; email: string; password: string }): Promise<Record<string, unknown>> {
     const response = await apiClient.post(API_ENDPOINTS.REGISTER, payload);
     return response.data?.data;
   }
@@ -423,7 +431,7 @@ export class ApiService {
   /**
    * Resend a fresh 2-minute verification email
    */
-  static async resendVerification(payload: { email: string }): Promise<any> {
+  static async resendVerification(payload: { email: string }): Promise<Record<string, unknown>> {
     const response = await apiClient.post('/api/auth/resend-verification', payload);
     return response.data;
   }
@@ -431,7 +439,12 @@ export class ApiService {
   /**
    * Authenticate credentials and return JWT token
    */
-  static async login(payload: any): Promise<any> {
+  static async login(payload: { email: string; password: string }): Promise<{
+    token?: string;
+    refreshToken?: string;
+    tokens?: { token?: string; accessToken?: string; refreshToken?: string };
+    user: User;
+  }> {
     const response = await apiClient.post(API_ENDPOINTS.LOGIN, payload);
     return response.data?.data;
   }
@@ -439,11 +452,21 @@ export class ApiService {
   /**
    * Fetch persistent user notifications & unread count
    */
-  static async getNotifications(): Promise<{ notifications: any[]; unreadCount: number }> {
+  static async getNotifications(): Promise<{
+    notifications: Array<{
+      id: string;
+      title: string;
+      message: string;
+      type: 'info' | 'success' | 'warning' | 'error';
+      read: boolean;
+      createdAt: string;
+    }>;
+    unreadCount: number;
+  }> {
     try {
       const response = await apiClient.get('/api/notifications');
       return response.data?.data || { notifications: [], unreadCount: 0 };
-    } catch (e) {
+    } catch {
       return { notifications: [], unreadCount: 0 };
     }
   }
@@ -501,7 +524,7 @@ export class ApiService {
     uniqueId?: string;
     targetUserId?: string;
     freeCreditValue: number;
-  }): Promise<any> {
+  }): Promise<{ user?: { name?: string; email?: string }; message?: string } & Record<string, unknown>> {
     const response = await apiClient.post('/api/admin/set-credits', payload);
     return response.data?.data;
   }
@@ -513,7 +536,7 @@ export class ApiService {
     try {
       const response = await apiClient.get('/api/admin/plan-features');
       return response.data?.data?.matrix;
-    } catch (e) {
+    } catch {
       return {
         FREE: { allowedPlatforms: ['INSTAGRAM', 'LINKEDIN'], maxAiCredits: 15 },
         PRO: { allowedPlatforms: ['INSTAGRAM', 'LINKEDIN', 'X'], maxAiCredits: 500 },
@@ -525,7 +548,7 @@ export class ApiService {
   /**
    * Super Admin: Update plan feature matrix
    */
-  static async setPlanFeatures(matrix: Record<string, any>): Promise<any> {
+  static async setPlanFeatures(matrix: Record<string, { allowedPlatforms: string[]; maxAiCredits?: number }>): Promise<Record<string, unknown>> {
     const response = await apiClient.post('/api/admin/plan-features', { matrix });
     return response.data?.data;
   }
@@ -533,7 +556,7 @@ export class ApiService {
   /**
    * 🔬 Diagnoses post virality score, hook critique, and improved viral hook.
    */
-  static async diagnosePost(payload: { content: string; platform?: string; metrics?: Record<string, any> }): Promise<{
+  static async diagnosePost(payload: { content: string; platform?: string; metrics?: Record<string, unknown> }): Promise<{
     success: boolean;
     viralityScore: number;
     breakdown: {
@@ -606,6 +629,7 @@ export class ApiService {
   /**
    * 📈 Fetch Real PostgreSQL Analytics & Intelligence Report
    */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   static async getAnalyticsReport(params?: { range?: string; platform?: string }): Promise<any> {
     const query = new URLSearchParams();
     if (params?.range) query.set('range', params.range);
@@ -657,7 +681,7 @@ export class ApiService {
     tone?: string;
   }): Promise<{ content: string }> {
     const result = await this.generateAiContent(payload.prompt, payload.tone || 'ENGAGING', [payload.platform || 'LINKEDIN']);
-    const r = result as any;
+    const r = result as AIGeneratedResult & { content?: string };
     return {
       content: r?.adaptedPosts?.[payload.platform || 'LINKEDIN'] || r?.content || '',
     };
@@ -766,7 +790,7 @@ export class ApiService {
   /**
    * Fetch persisted Engagement Studio rules
    */
-  static async getEngagementSettings(): Promise<Record<string, any> | null> {
+  static async getEngagementSettings(): Promise<Record<string, unknown> | null> {
     try {
       const response = await apiClient.get('/api/auth/engagement-settings');
       return response.data?.data?.settings || null;
@@ -778,7 +802,7 @@ export class ApiService {
   /**
    * Persist Engagement Studio rules to backend database
    */
-  static async saveEngagementSettings(settings: Record<string, any>): Promise<Record<string, any>> {
+  static async saveEngagementSettings(settings: object): Promise<Record<string, unknown>> {
     const response = await apiClient.put('/api/auth/engagement-settings', { settings });
     return response.data?.data?.settings || settings;
   }

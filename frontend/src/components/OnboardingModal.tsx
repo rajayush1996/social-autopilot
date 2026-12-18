@@ -17,6 +17,8 @@ import {
 } from 'lucide-react';
 import ApiService from '@/services/apiService';
 import { useToast } from '@/context/ToastContext';
+import { useIsClient } from '@/utils/useIsClient';
+import { getErrorMessage } from '@/utils/errorHelpers';
 
 export interface OnboardingModalProps {
   isOpen: boolean;
@@ -88,34 +90,31 @@ export default function OnboardingModal({
   const [customContext, setCustomContext] = useState(initialBrandContext);
   const [isEditingManually, setIsEditingManually] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [mounted, setMounted] = useState(false);
+  const mounted = useIsClient();
   const toast = useToast();
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   // On initial mount or open, auto-derive or keep existing
   useEffect(() => {
-    if (initialBrandContext && initialBrandContext.trim()) {
-      setCustomContext(initialBrandContext);
-      setIsEditingManually(true);
-      // Attempt heuristic selection
-      if (/shiva|mahadev|spiritual|om|mantra|peace|meditat/i.test(initialBrandContext)) {
-        setSelectedNiche('SPIRITUAL');
-        setSelectedPersona('SPIRITUAL');
-        setSelectedIntent('INSPIRATIONAL');
-      } else if (/fitness|workout|gym|health/i.test(initialBrandContext)) {
-        setSelectedNiche('FITNESS');
-        setSelectedPersona('FITNESS');
-      } else if (/saas|software|tech|developer|code/i.test(initialBrandContext)) {
-        setSelectedNiche('TECH_SAAS');
+    queueMicrotask(() => {
+      if (initialBrandContext && initialBrandContext.trim()) {
+        setCustomContext(initialBrandContext);
+        setIsEditingManually(true);
+        if (/shiva|mahadev|spiritual|om|mantra|peace|meditat/i.test(initialBrandContext)) {
+          setSelectedNiche('SPIRITUAL');
+          setSelectedPersona('SPIRITUAL');
+          setSelectedIntent('INSPIRATIONAL');
+        } else if (/fitness|workout|gym|health/i.test(initialBrandContext)) {
+          setSelectedNiche('FITNESS');
+          setSelectedPersona('FITNESS');
+        } else if (/saas|software|tech|developer|code/i.test(initialBrandContext)) {
+          setSelectedNiche('TECH_SAAS');
+        }
+      } else {
+        const generated = buildBrandVoiceNarrative(selectedPersona, selectedNiche, selectedIntent, brandName);
+        setCustomContext(generated);
       }
-    } else {
-      const generated = buildBrandVoiceNarrative(selectedPersona, selectedNiche, selectedIntent, brandName);
-      setCustomContext(generated);
-    }
-  }, [isOpen]);
+    });
+  }, [isOpen, initialBrandContext, selectedPersona, selectedNiche, selectedIntent, brandName]);
 
   const handlePersonaChange = (pId: string) => {
     setSelectedPersona(pId);
@@ -170,9 +169,9 @@ export default function OnboardingModal({
       toast.success('🎉 Brand Voice & Niche configured successfully!');
       onSaved(customContext.trim(), brandName.trim());
       onClose();
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to save onboarding settings:', err);
-      toast.error(err.response?.data?.message || 'Failed to save setup. Please try again.');
+      toast.error(getErrorMessage(err, 'Failed to save setup. Please try again.'));
     } finally {
       setSaving(false);
     }

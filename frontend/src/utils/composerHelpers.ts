@@ -8,10 +8,13 @@ export interface PlaceholderItem {
  * Unwrap user placeholders from either Express successResponse ({ data: { placeholders } })
  * wrapped by Axios ({ data: { data: { placeholders } } }) or direct { placeholders } payloads.
  */
-export function extractPlaceholdersFromResponse(res: any): PlaceholderItem[] {
-  const nested = res?.data?.data?.placeholders;
+export function extractPlaceholdersFromResponse(res: unknown): PlaceholderItem[] {
+  const envelope = res as {
+    data?: { data?: { placeholders?: PlaceholderItem[] }; placeholders?: PlaceholderItem[] };
+  } | null;
+  const nested = envelope?.data?.data?.placeholders;
   if (Array.isArray(nested)) return nested;
-  const direct = res?.data?.placeholders;
+  const direct = envelope?.data?.placeholders;
   if (Array.isArray(direct)) return direct;
   return [];
 }
@@ -35,7 +38,16 @@ export function getNextPeakScheduleValue(now: Date = new Date()): string {
 /**
  * Parse a fetched Post object into prefilled Composer state for ?repurpose=<postId>.
  */
-export function extractRepurposeDraftData(post: any): {
+export interface RepurposePostInput {
+  id?: string;
+  content?: string | null;
+  targetPlatforms?: unknown[] | null;
+  mediaUrls?: string[] | null;
+  mediaType?: string | null;
+  tone?: string | null;
+}
+
+export function extractRepurposeDraftData(post: RepurposePostInput | null | undefined): {
   topic: string;
   drafts: Record<string, string>;
   platforms: string[];
@@ -49,7 +61,7 @@ export function extractRepurposeDraftData(post: any): {
 
   if (rawContent.trim().startsWith('{')) {
     try {
-      const parsed = JSON.parse(rawContent);
+      const parsed = JSON.parse(rawContent) as Record<string, unknown>;
       Object.entries(parsed).forEach(([k, v]) => {
         if (!k.startsWith('_') && typeof v === 'string' && v.trim()) {
           drafts[k.toUpperCase()] = v;
@@ -64,7 +76,7 @@ export function extractRepurposeDraftData(post: any): {
   }
 
   const platforms = Array.isArray(post?.targetPlatforms)
-    ? post.targetPlatforms.map((p: string) => String(p).toUpperCase())
+    ? post.targetPlatforms.map((p: unknown) => String(p).toUpperCase())
     : [];
 
   if (Object.keys(drafts).length === 0 && topic && platforms.length > 0) {

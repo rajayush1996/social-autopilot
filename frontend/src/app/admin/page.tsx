@@ -23,6 +23,7 @@ import CONFIG from '@/config';
 import ApiService, { FeatureConfig } from '@/services/apiService';
 import { useToast } from '@/context/ToastContext';
 import LoadingScreen from '@/components/LoadingScreen';
+import { getErrorMessage, type ApiLikeError } from '@/utils/errorHelpers';
 
 interface DispatcherReport {
   scheduleId?: string;
@@ -88,9 +89,9 @@ export default function AdminPage() {
       }
       const roleUpper = profile.role?.toUpperCase();
       setIsAuthorized(roleUpper === 'SUPER_ADMIN' || roleUpper === 'ADMIN');
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to load admin configurations:', err);
-      if (err.response?.status === 403) {
+      if ((err as ApiLikeError)?.response?.status === 403) {
         setIsAuthorized(false);
       }
     } finally {
@@ -99,7 +100,9 @@ export default function AdminPage() {
   };
 
   useEffect(() => {
-    fetchAdminData();
+    queueMicrotask(() => {
+      void fetchAdminData();
+    });
   }, []);
 
   const handleTogglePremium = async (featureName: string, currentPremiumVal: boolean) => {
@@ -108,9 +111,9 @@ export default function AdminPage() {
       await ApiService.updateFeaturePremium(featureName, !currentPremiumVal);
       toast.success(`Feature "${featureName}" access criteria updated successfully.`);
       fetchAdminData();
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to toggle feature premium:', err);
-      toast.error(err.response?.data?.message || 'Failed to update feature config.');
+      toast.error(getErrorMessage(err, 'Failed to update feature config.'));
     } finally {
       setUpdatingFeature(null);
     }
@@ -123,9 +126,9 @@ export default function AdminPage() {
       const res = await ApiService.setAdminDispatcherStatus(nextState);
       setDispatcherEnabled(res);
       toast.success(`Scheduling Dispatcher master switch set to ${res ? 'ENABLED' : 'DISABLED'}.`);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to toggle master dispatcher:', err);
-      toast.error('Failed to change master dispatcher state.');
+      toast.error(getErrorMessage(err, 'Failed to change master dispatcher state.'));
     } finally {
       setTogglingMaster(false);
     }
@@ -136,11 +139,11 @@ export default function AdminPage() {
     setReports([]);
     try {
       const res = await ApiService.triggerDispatcherCycle();
-      setReports(res.reports || []);
+      setReports(Array.isArray(res?.reports) ? (res.reports as typeof reports) : []);
       toast.success('Scheduling Dispatcher engine cycle executed successfully!');
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to run scheduling dispatcher:', err);
-      toast.error(err.response?.data?.message || 'Failed to trigger dispatcher cycle.');
+      toast.error(getErrorMessage(err, 'Failed to trigger dispatcher cycle.'));
     } finally {
       setRunningDispatcher(false);
     }
@@ -174,9 +177,9 @@ export default function AdminPage() {
     try {
       await ApiService.setPlanFeatures(planMatrix);
       toast.success('Plan Feature Access Matrix saved! Features will show/hide for users dynamically.');
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to save plan matrix:', err);
-      toast.error(err.response?.data?.message || 'Failed to update plan feature matrix.');
+      toast.error(getErrorMessage(err, 'Failed to update plan feature matrix.'));
     } finally {
       setSavingMatrix(false);
     }
@@ -194,9 +197,9 @@ export default function AdminPage() {
     try {
       await ApiService.updateAdminPlatformStatusMatrix(platformStatus);
       toast.success('Platform status matrix updated! Live status, Coming Soon tags, and visibility updated across Landing, Accounts, and Composer pages.');
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to save platform status matrix:', err);
-      toast.error(err.response?.data?.message || 'Failed to update platform status matrix.');
+      toast.error(getErrorMessage(err, 'Failed to update platform status matrix.'));
     } finally {
       setSavingPlatformStatus(false);
     }
@@ -215,11 +218,12 @@ export default function AdminPage() {
         uniqueId: targetUniqueId.trim(),
         freeCreditValue: Number(freeCreditValue),
       });
-      toast.success(`Granted ${freeCreditValue} AI Credits to user "${result.user.name || result.user.email}"!`);
+      const grantedUser = result?.user as { name?: string; email?: string } | undefined;
+      toast.success(`Granted ${freeCreditValue} AI Credits to user "${grantedUser?.name || grantedUser?.email || targetUniqueId.trim()}"!`);
       setTargetUniqueId('');
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to grant AI credits:', err);
-      toast.error(err.response?.data?.message || 'Failed to grant AI credits to user.');
+      toast.error(getErrorMessage(err, 'Failed to grant AI credits to user.'));
     } finally {
       setGrantingCredits(false);
     }

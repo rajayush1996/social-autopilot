@@ -14,7 +14,7 @@ export interface AccountStatusPayload {
 export interface PostStatusPayload {
   postId: string;
   status: string;
-  details?: any;
+  details?: Record<string, unknown>;
   timestamp?: string;
 }
 
@@ -33,6 +33,7 @@ export interface SystemNotificationPayload {
 
 export interface PlatformConnectionStatusPayload {
   platform: string;
+  connected?: boolean;
   isConnected: boolean;
   username?: string;
   timestamp?: string;
@@ -225,25 +226,34 @@ export class SocketClientManager {
     const socket = this.connect();
     if (!socket) return () => {};
 
+    const platformConnectionHandler = (data: PlatformConnectionStatusPayload) => {
+      callback({
+        platform: data.platform,
+        connected: Boolean(data.connected ?? data.isConnected),
+        isConnected: Boolean(data.isConnected ?? data.connected),
+        username: data.username,
+      });
+    };
+
     socket.on(SOCKET_EVENTS.CHECK_PLATFORM, callback);
     socket.on(SOCKET_EVENTS.CHECK_PLATFORM_RESPONSE, callback);
-    socket.on(SOCKET_EVENTS.PLATFORM_CONNECTION_STATUS, callback as any);
+    socket.on(SOCKET_EVENTS.PLATFORM_CONNECTION_STATUS, platformConnectionHandler);
 
     return () => {
       socket.off(SOCKET_EVENTS.CHECK_PLATFORM, callback);
       socket.off(SOCKET_EVENTS.CHECK_PLATFORM_RESPONSE, callback);
-      socket.off(SOCKET_EVENTS.PLATFORM_CONNECTION_STATUS, callback as any);
+      socket.off(SOCKET_EVENTS.PLATFORM_CONNECTION_STATUS, platformConnectionHandler);
     };
   }
 
   public onPlatformConnectionStatus(callback: (data: PlatformConnectionStatusPayload) => void): () => void {
-    return this.onPlatformCheck(callback as any);
+    return this.onPlatformCheck((data) => callback(data));
   }
 
   /**
    * Listen to generic custom socket event from backend.
    */
-  public on(eventName: string, callback: (...args: any[]) => void) {
+  public on(eventName: string, callback: (...args: unknown[]) => void) {
     const socket = this.connect();
     if (socket) {
       socket.on(eventName, callback);
@@ -253,7 +263,7 @@ export class SocketClientManager {
   /**
    * Unsubscribe from generic custom socket event.
    */
-  public off(eventName: string, callback?: (...args: any[]) => void) {
+  public off(eventName: string, callback?: (...args: unknown[]) => void) {
     if (this.socket) {
       if (callback) {
         this.socket.off(eventName, callback);
@@ -266,7 +276,7 @@ export class SocketClientManager {
   /**
    * Emit custom socket event to backend.
    */
-  public emit(eventName: string, data?: any) {
+  public emit(eventName: string, data?: unknown) {
     const socket = this.connect();
     if (socket) {
       socket.emit(eventName, data);

@@ -22,7 +22,6 @@ import ApiService from '@/services/apiService';
 import { useToast } from '@/context/ToastContext';
 import {
   type JourneyPlanOption,
-  type ScannedDocumentSummary,
   type ScanDocumentsResponse,
   SCANNER_CLIENT_LIMITS,
   validateClientScannerFiles,
@@ -30,6 +29,7 @@ import {
   formatActivePhasePill,
   buildSavedJourneyPayload,
 } from '@/utils/omniBrainHelpers';
+import { getErrorMessage } from '@/utils/errorHelpers';
 
 interface OmniBrainJourneyPlannerProps {
   topicPrompt: string;
@@ -117,8 +117,8 @@ export default function OmniBrainJourneyPlanner({
       toast.success(
         `OmniBrain scanned ${res.documents.length} file(s) in ${(res.timingsMs / 1000).toFixed(1)}s`
       );
-    } catch (err: any) {
-      toast.error(err?.response?.data?.message || err?.message || 'Document scan failed.');
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Document scan failed.'));
     } finally {
       clearInterval(stageTimer);
       setScanning(false);

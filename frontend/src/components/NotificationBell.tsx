@@ -22,24 +22,30 @@ export default function NotificationBell() {
   const dropdownRef = useRef<HTMLDivElement>(null);
   const toast = useToast();
 
-  const fetchNotifications = async () => {
-    try {
-      const res = await ApiService.getNotifications();
-      if (res) {
-        setNotifications(res.notifications || []);
-        setUnreadCount(res.unreadCount || 0);
-      }
-    } catch (e) {
-      console.warn('Could not fetch notifications');
-    }
-  };
-
   useEffect(() => {
-    fetchNotifications();
+    let active = true;
+    ApiService.getNotifications()
+      .then((res) => {
+        if (active && res) {
+          setNotifications(res.notifications || []);
+          setUnreadCount(res.unreadCount || 0);
+        }
+      })
+      .catch(() => {
+        console.warn('Could not fetch notifications');
+      });
 
     // Listen to real-time WebSockets notifications (notification:new event)
-    const unsubscribe = socketClient.onNewNotification((payload: any) => {
-      if (!payload) return;
+    const unsubscribe = socketClient.onNewNotification((rawPayload) => {
+      if (!rawPayload || typeof rawPayload !== 'object') return;
+      const payload = rawPayload as {
+        id?: string;
+        title?: string;
+        message?: string;
+        type?: 'info' | 'success' | 'warning' | 'error';
+        timestamp?: string;
+        createdAt?: string;
+      };
 
       const newNotif: NotificationItem = {
         id: payload.id || `notif_${Date.now()}`,
@@ -72,6 +78,7 @@ export default function NotificationBell() {
     document.addEventListener('mousedown', handleClickOutside);
 
     return () => {
+      active = false;
       unsubscribe();
       document.removeEventListener('mousedown', handleClickOutside);
     };

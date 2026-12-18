@@ -28,19 +28,15 @@ export default function UserProfileDropdown() {
   const router = useRouter();
   const toast = useToast();
 
-  const fetchProfile = async () => {
-    try {
-      const u = await ApiService.getMe();
-      if (u) {
-        setUser(u);
-      }
-    } catch (e) {
-      console.warn('Could not fetch header user profile');
-    }
-  };
-
   useEffect(() => {
-    fetchProfile();
+    let active = true;
+    ApiService.getMe()
+      .then((u) => {
+        if (active && u) setUser(u);
+      })
+      .catch(() => {
+        console.warn('Could not fetch header user profile');
+      });
 
     const handleClickOutside = (e: MouseEvent) => {
       if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
@@ -49,7 +45,10 @@ export default function UserProfileDropdown() {
     };
 
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    return () => {
+      active = false;
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
   }, []);
 
   const handleLogout = () => {

@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { Sparkles, Mail, Lock, User, Eye, EyeOff, ShieldCheck, ArrowRight, CheckCircle2, ArrowLeft, BookOpen, Clock, RefreshCw } from 'lucide-react';
 import ApiService from '@/services/apiService';
 import { useToast } from '@/context/ToastContext';
+import { getErrorMessage } from '@/utils/errorHelpers';
 
 export default function SignupPage() {
   const router = useRouter();
@@ -38,9 +39,9 @@ export default function SignupPage() {
       await ApiService.resendVerification({ email });
       toast.success('Fresh verification email sent! (Valid for 2 minutes)');
       setResendCountdown(120); // Reset timer to 2 minutes
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Resend verification error:', err);
-      toast.error(err.response?.data?.message || 'Failed to resend verification email.');
+      toast.error(getErrorMessage(err, 'Failed to resend verification email.'));
     } finally {
       setResending(false);
     }
@@ -87,9 +88,9 @@ export default function SignupPage() {
       setRegistered(true);
       setResendCountdown(120); // Start 2-min countdown
       toast.success('Registration successful! Please check your email.');
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Registration error:', err);
-      toast.error(err.response?.data?.message || 'An error occurred during sign up.');
+      toast.error(getErrorMessage(err, 'An error occurred during sign up.'));
     } finally {
       setLoading(false);
     }

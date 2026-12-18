@@ -23,6 +23,8 @@ import LoadingScreen from '@/components/LoadingScreen';
 import accountEvents, { ACCOUNT_EVENT_TYPES } from '@/utils/accountEvents';
 import socketClient from '@/utils/socket';
 import { STORAGE_KEYS } from '@/config/constants';
+import { useIsClient } from '@/utils/useIsClient';
+import { getErrorMessage } from '@/utils/errorHelpers';
 import { DEFAULT_ALLOWED_PLATFORMS } from '@/constants/platforms';
 
 function InstagramIcon(props: React.SVGProps<SVGSVGElement>) {
@@ -154,7 +156,7 @@ export default function SocialAccountsPage() {
     username: string;
     platformName: string;
   } | null>(null);
-  const [portalMounted, setPortalMounted] = useState(false);
+  const portalMounted = useIsClient();
   const [allowedPlatforms, setAllowedPlatforms] = useState<string[]>([...DEFAULT_ALLOWED_PLATFORMS]);
   const [platformStatus, setPlatformStatus] = useState<Record<string, 'ENABLED' | 'COMING_SOON' | 'DISABLED'>>({
     INSTAGRAM: 'ENABLED',
@@ -165,10 +167,6 @@ export default function SocialAccountsPage() {
   });
   const toast = useToast();
   const isFetchingRef = useRef(false);
-
-  useEffect(() => {
-    setPortalMounted(true);
-  }, []);
 
   const fetchAccounts = useCallback(async () => {
     if (isFetchingRef.current) return;
@@ -290,13 +288,13 @@ export default function SocialAccountsPage() {
     try {
       const authUrl = await ApiService.getOAuthUrl(platform, accountType);
       if (authUrl) {
-        window.location.href = authUrl;
+        window.location.assign(authUrl);
       } else {
         toast.error('Failed to generate authorization URL.');
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('OAuth URL Generation Error:', err);
-      toast.error(err.response?.data?.message || 'Failed to start account connection.');
+      toast.error(getErrorMessage(err, 'Failed to start account connection.'));
     } finally {
       setActionLoading(null);
     }

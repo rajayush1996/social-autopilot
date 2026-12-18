@@ -77,7 +77,7 @@ function DocsContent() {
   useEffect(() => {
     const s = searchParams.get('section');
     if (s && SECTIONS.some((sec) => sec.id === s)) {
-      setActiveSectionId(s);
+      queueMicrotask(() => setActiveSectionId(s));
     }
   }, [searchParams]);
 

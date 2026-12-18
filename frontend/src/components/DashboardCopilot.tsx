@@ -28,10 +28,17 @@ interface DashboardCopilotProps {
   posts: Post[];
   accounts: SocialAccount[];
   selectedPlatform?: string;
-  peakSlots?: any;
+  peakSlots?: {
+    activePrimeWindow?: { message?: string; timeFormatted?: string };
+    [key: string]: unknown;
+  };
   isOpen?: boolean;
   onClose?: () => void;
   hideFloatingTrigger?: boolean;
+}
+
+function getCurrentTimeMs(): number {
+  return Date.now();
 }
 
 interface ChatMessage {
@@ -76,7 +83,7 @@ export default function DashboardCopilot({
   const scheduledPosts = safePosts.filter(p => p?.status === 'SCHEDULED');
   const publishedPosts = safePosts.filter(p => p?.status === 'PUBLISHED');
   const activeAccounts = safeAccounts.filter(a => a?.isActive !== false);
-  const allowedPlatforms = (user as any)?.allowedPlatforms || ['LINKEDIN'];
+  const allowedPlatforms = (user as (User & { allowedPlatforms?: string[] }) | null)?.allowedPlatforms || ['LINKEDIN'];
 
   // User-friendly warm welcome message with zero technical jargon
   const [messages, setMessages] = useState<ChatMessage[]>([
@@ -106,7 +113,7 @@ export default function DashboardCopilot({
     if (!query) return;
 
     // Rate Limiting Guard: Prevent rapid spamming / bot scripts
-    const now = Date.now();
+    const now = getCurrentTimeMs();
     if (now - lastQueryTimeRef.current < 1500) {
       toast.error('Please slow down and wait a second between queries.');
       return;
@@ -114,10 +121,10 @@ export default function DashboardCopilot({
     lastQueryTimeRef.current = now;
 
     const userMsg: ChatMessage = {
-      id: `user-${Date.now()}`,
+      id: `user-${now}`,
       role: 'user',
       content: query,
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      timestamp: new Date(now).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     };
 
     setMessages(prev => [...prev, userMsg]);

@@ -49,17 +49,18 @@ export default function DashboardWidgets({
       .catch(() => {});
   }, []);
 
+  const [renderNow] = useState(() => Date.now());
   const safePosts = Array.isArray(posts) ? posts : [];
   const safeAccounts = Array.isArray(accounts) ? accounts : [];
   const activeAccounts = safeAccounts.filter((a) => a?.isActive !== false);
   const inactiveOrExpiringAccounts = safeAccounts.filter((a) => {
     if (a?.isActive === false) return true;
     if (!a?.expiresAt) return false;
-    const msLeft = new Date(a.expiresAt).getTime() - Date.now();
+    const msLeft = new Date(a.expiresAt).getTime() - renderNow;
     return msLeft > 0 && msLeft < 48 * 60 * 60 * 1000;
   });
 
-  const rawAllowed = (user as any)?.allowedPlatforms;
+  const rawAllowed = (user as (User & { allowedPlatforms?: string[] }) | null)?.allowedPlatforms;
   const allowedPlatforms: string[] =
     Array.isArray(rawAllowed) && rawAllowed.length > 0
       ? rawAllowed.map((p: string) => String(p).toUpperCase())
@@ -76,7 +77,7 @@ export default function DashboardWidgets({
   const draftPosts = safePosts.filter((p) => p?.status === 'DRAFT');
   const upcomingItems = [...scheduledPosts, ...draftPosts].slice(0, 4);
 
-  const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+  const sevenDaysAgo = renderNow - 7 * 24 * 60 * 60 * 1000;
   const publishedPosts = safePosts
     .filter((p) => p?.status === 'PUBLISHED')
     .sort((a, b) => {

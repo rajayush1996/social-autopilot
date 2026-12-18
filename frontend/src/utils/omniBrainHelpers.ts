@@ -79,7 +79,7 @@ export function validateClientScannerFiles(files: Array<{ name: string; size: nu
     const lowerName = String(f.name || '').toLowerCase();
     const dotIdx = lowerName.lastIndexOf('.');
     const ext = dotIdx >= 0 ? lowerName.slice(dotIdx) : '';
-    if (!SCANNER_CLIENT_LIMITS.ALLOWED_EXTENSIONS.includes(ext as any)) {
+    if (!(SCANNER_CLIENT_LIMITS.ALLOWED_EXTENSIONS as readonly string[]).includes(ext)) {
       return {
         valid: false,
         error: `"${f.name}" is unsupported. Allowed: PDF, DOCX/DOC, PPTX/PPT, PNG/JPG/WEBP, TXT/MD/CSV.`,

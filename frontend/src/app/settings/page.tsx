@@ -23,6 +23,7 @@ import { User } from '@/lib/api';
 import { useToast } from '@/context/ToastContext';
 import LoadingScreen from '@/components/LoadingScreen';
 import { getReviewPipelineNarrative } from '@/utils/date';
+import { getErrorMessage } from '@/utils/errorHelpers';
 import OnboardingModal, { PERSONAS, NICHES, INTENTS, buildBrandVoiceNarrative } from '@/components/OnboardingModal';
 
 export default function AutopilotSettingsPage() {
@@ -72,7 +73,9 @@ export default function AutopilotSettingsPage() {
   };
 
   useEffect(() => {
-    fetchAutopilotProfile();
+    queueMicrotask(() => {
+      void fetchAutopilotProfile();
+    });
   }, []);
 
   // Handler 1: Save Universal Brand Voice & Niche (Applies to Single Post Composer & Autopilot)
@@ -96,9 +99,9 @@ export default function AutopilotSettingsPage() {
 
       toast.success('Brand voice saved. Now active across Composer and Auto-Pilot.');
       fetchAutopilotProfile();
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to save Brand Voice settings:', err);
-      toast.error(err.response?.data?.message || 'Failed to save Brand Voice settings.');
+      toast.error(getErrorMessage(err, 'Failed to save Brand Voice settings.'));
     } finally {
       setSavingPersona(false);
     }
@@ -129,9 +132,9 @@ export default function AutopilotSettingsPage() {
 
       toast.success('Auto-Pilot schedule timings saved.');
       fetchAutopilotProfile();
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to save schedule timings:', err);
-      toast.error(err.response?.data?.message || 'Failed to save autopilot timings.');
+      toast.error(getErrorMessage(err, 'Failed to save autopilot timings.'));
     } finally {
       setSavingSchedule(false);
     }

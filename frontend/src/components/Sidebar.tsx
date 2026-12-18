@@ -101,7 +101,7 @@ export function Sidebar({ mobileOpen = false, onCloseMobile }: SidebarProps) {
     ? [{ name: 'Admin', href: '/admin', icon: Sliders }] 
     : [];
 
-  const renderNavSection = (label: string, items: { name: string; href: string; icon: any }[], isMobileDrawer = false) => (
+  const renderNavSection = (label: string, items: { name: string; href: string; icon: React.ComponentType<{ className?: string }> }[], isMobileDrawer = false) => (
     <div className="space-y-1.5">
       <span className="text-[11px] font-bold text-[var(--text-secondary)]/70 uppercase tracking-wider px-3 block">
         {label}

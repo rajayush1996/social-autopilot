@@ -37,6 +37,7 @@ import {
 import ApiService from '@/services/apiService';
 import { Post, SocialAccount } from '@/lib/api';
 import { useToast } from '@/context/ToastContext';
+import { getErrorMessage } from '@/utils/errorHelpers';
 
 // Color palette constants
 const PLATFORM_COLORS: Record<string, string> = {
@@ -47,7 +48,7 @@ const PLATFORM_COLORS: Record<string, string> = {
   ALL: '#2563EB',
 };
 
-const FORMAT_ICONS: Record<string, any> = {
+const FORMAT_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   CAROUSEL: FileText,
   IMAGE: ImageIcon,
   VIDEO: Video,
@@ -168,7 +169,7 @@ export default function AnalyticsPage() {
   const [diagnoseOpen, setDiagnoseOpen] = useState(false);
   const [diagnoseText, setDiagnoseText] = useState('');
   const [diagnosePlatform, setDiagnosePlatform] = useState('LINKEDIN');
-  const [diagnosisResult, setDiagnosisResult] = useState<any>(null);
+  const [diagnosisResult, setDiagnosisResult] = useState<Awaited<ReturnType<typeof ApiService.diagnosePost>> | null>(null);
   const [isDiagnosing, setIsDiagnosing] = useState(false);
 
   // Active donut slice
@@ -197,9 +198,9 @@ export default function AnalyticsPage() {
       if (isManual) {
         toast.showToast('Analytics refreshed', 'success');
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('[Analytics] Error loading report:', err);
-      toast.showToast('Failed to fetch analytics from server: ' + (err?.message || 'Server error'), 'error');
+      toast.showToast('Failed to fetch analytics from server: ' + getErrorMessage(err, 'Server error'), 'error');
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -207,7 +208,9 @@ export default function AnalyticsPage() {
   }, [timeRange, selectedPlatform, toast]);
 
   useEffect(() => {
-    loadRealAnalytics();
+    queueMicrotask(() => {
+      void loadRealAnalytics();
+    });
   }, [loadRealAnalytics]);
 
   // Derived timeSeriesData from real report
@@ -335,8 +338,8 @@ export default function AnalyticsPage() {
       });
       setDiagnosisResult(res);
       toast.showToast('Virality breakdown generated!', 'success');
-    } catch (err: any) {
-      toast.showToast('Diagnosis failed: ' + err.message, 'error');
+    } catch (err: unknown) {
+      toast.showToast('Diagnosis failed: ' + getErrorMessage(err, 'Unknown error'), 'error');
     } finally {
       setIsDiagnosing(false);
     }
@@ -943,31 +946,36 @@ export default function AnalyticsPage() {
                   <svg viewBox="0 0 100 100" className="w-full h-full -rotate-90">
                     {(() => {
                       const formats = reportData?.formatBreakdown || [];
-                      let accumulated = 0;
-                      return formats.map((item, idx) => {
-                        if (item.share === 0) return null;
-                        const strokeDash = `${item.share} ${100 - item.share}`;
-                        const strokeDashOffset = -accumulated;
-                        accumulated += item.share;
+                      const { segments } = formats.reduce<{
+                        acc: number;
+                        segments: Array<{ item: (typeof formats)[number]; idx: number; offset: number }>;
+                      }>(
+                        (state, item, idx) => {
+                          if (item.share === 0) return state;
+                          state.segments.push({ item, idx, offset: -state.acc });
+                          state.acc += item.share;
+                          return state;
+                        },
+                        { acc: 0, segments: [] }
+                      );
 
-                        return (
-                          <circle
-                            key={idx}
-                            cx="50"
-                            cy="50"
-                            r="40"
-                            fill="transparent"
-                            stroke={item.color}
-                            strokeWidth={activeDonutIndex === idx ? '15' : '12'}
-                            strokeDasharray={strokeDash}
-                            strokeDashoffset={strokeDashOffset}
-                            className="transition-all duration-300 cursor-pointer"
-                            onClick={() => setActiveDonutIndex(activeDonutIndex === idx ? null : idx)}
-                            onMouseEnter={() => setActiveDonutIndex(idx)}
-                            onMouseLeave={() => setActiveDonutIndex(null)}
-                          />
-                        );
-                      });
+                      return segments.map(({ item, idx, offset }) => (
+                        <circle
+                          key={idx}
+                          cx="50"
+                          cy="50"
+                          r="40"
+                          fill="transparent"
+                          stroke={item.color}
+                          strokeWidth={activeDonutIndex === idx ? '15' : '12'}
+                          strokeDasharray={`${item.share} ${100 - item.share}`}
+                          strokeDashoffset={offset}
+                          className="transition-all duration-300 cursor-pointer"
+                          onClick={() => setActiveDonutIndex(activeDonutIndex === idx ? null : idx)}
+                          onMouseEnter={() => setActiveDonutIndex(idx)}
+                          onMouseLeave={() => setActiveDonutIndex(null)}
+                        />
+                      ));
                     })()}
                   </svg>
                   {/* Center Text inside Donut */}
@@ -1362,7 +1370,7 @@ export default function AnalyticsPage() {
                   {diagnosisResult.improvedViralHook && (
                     <div className="p-3 rounded-xl bg-blue-600/10 border border-blue-500/20 text-xs">
                       <span className="font-extrabold text-blue-400 block mb-1">Recommended Viral Hook:</span>
-                      <p className="text-[var(--text-primary)] font-medium italic">"{diagnosisResult.improvedViralHook}"</p>
+                      <p className="text-[var(--text-primary)] font-medium italic">&ldquo;{diagnosisResult.improvedViralHook}&rdquo;</p>
                     </div>
                   )}
                 </div>

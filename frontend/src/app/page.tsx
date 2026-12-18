@@ -23,6 +23,7 @@ import ApiService from '@/services/apiService';
 import { APP_BRAND, STORAGE_KEYS } from '@/config/constants';
 import { useTheme } from '@/context/ThemeContext';
 import UserProfileDropdown from '@/components/UserProfileDropdown';
+import { useIsClient } from '@/utils/useIsClient';
 import BrandLogo from '@/components/BrandLogo';
 
 type SampleTopicKey = 'LAUNCH' | 'LESSON' | 'TIP';
@@ -143,7 +144,7 @@ const EXPANSION_CHANNELS = ['Threads', 'YouTube', 'Pinterest', 'Reddit', 'Bluesk
 
 export default function Home() {
   const { theme, toggleTheme } = useTheme();
-  const [isClient, setIsClient] = useState(false);
+  const isClient = useIsClient();
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -158,8 +159,6 @@ export default function Home() {
   });
 
   useEffect(() => {
-    setIsClient(true);
-
     ApiService.getPlatformStatusMatrix()
       .then((statusMap) => {
         if (statusMap && Object.keys(statusMap).length > 0) {
@@ -181,7 +180,7 @@ export default function Home() {
           setIsLoggedIn(false);
         });
     } else {
-      setIsLoggedIn(false);
+      queueMicrotask(() => setIsLoggedIn(false));
     }
   }, []);
 

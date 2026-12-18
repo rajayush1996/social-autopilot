@@ -38,6 +38,12 @@ import { SocialAccount } from '@/lib/api';
 import { getReviewPipelineNarrative } from '@/utils/date';
 import { findPendingPostForSchedule } from '@/utils/scheduleHelpers';
 import OmniBrainJourneyPlanner from '@/components/OmniBrainJourneyPlanner';
+import { useIsClient } from '@/utils/useIsClient';
+import { getErrorMessage } from '@/utils/errorHelpers';
+import {
+  PLATFORM_REGISTRY as PLATFORM_DEFINITIONS,
+  type PlatformDefinition,
+} from '@/config/platforms';
 import {
   type JourneyPlanOption,
   formatActivePhasePill,
@@ -130,7 +136,7 @@ export function CampaignCreativeStudio({
         onAssetsUpdate(batchList);
         toast.success(`Generated ${selectedDays}-Day Campaign Visual Bundle`);
       }
-    } catch (err: any) {
+    } catch {
       toast.error('Failed to generate Flux visuals.');
     } finally {
       setGeneratingVisual(false);
@@ -432,9 +438,7 @@ export function SchedulingDispatcher() {
   const [editingSchedule, setEditingSchedule] = useState<AutomationSchedule | null>(null);
 
   const [selectedImageModal, setSelectedImageModal] = useState<{ url: string; title: string } | null>(null);
-  const [portalMounted, setPortalMounted] = useState<boolean>(false);
-
-  useEffect(() => { setPortalMounted(true); }, []);
+  const portalMounted = useIsClient();
 
   const [formName, setFormName] = useState<string>('Daily Growth Engine');
   const [formDraftTime, setFormDraftTime] = useState<string>('09:00');
@@ -442,7 +446,7 @@ export function SchedulingDispatcher() {
   const [formTimezone, setFormTimezone] = useState<string>('Asia/Kolkata');
   const [formDays, setFormDays] = useState<string[]>(['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN']);
   const [formRepeat, setFormRepeat] = useState<string>('WEEKLY');
-  const [formPlatforms, setFormPlatforms] = useState<('INSTAGRAM' | 'LINKEDIN' | 'X' | 'FACEBOOK')[]>(['LINKEDIN']);
+  const [formPlatforms, setFormPlatforms] = useState<PlatformKey[]>(['LINKEDIN']);
   const [formTone, setFormTone] = useState<string>('ENGAGING');
   const [formFormatStyle, setFormFormatStyle] = useState<string>('SINGLE');
   const [formEmojiDensity, setFormEmojiDensity] = useState<string>('MEDIUM');
@@ -486,7 +490,7 @@ export function SchedulingDispatcher() {
         if (Array.isArray(accs)) {
           setConnectedAccounts(accs);
           setConnectedPlatforms(accs.map((a) => a.platform.toUpperCase()));
-          const allIds = accs.map((a: any) => a.id);
+          const allIds = accs.map((a) => a.id);
           setFormAccountIds((prev) => (prev.length > 0 ? prev : allIds));
         }
       })
@@ -494,10 +498,20 @@ export function SchedulingDispatcher() {
   }, []);
 
   // Allowed channels on the user's plan are always visible for scheduling rules
-  const displayPlatforms = allowedPlatforms.map((platformKey) => ({
-    id: platformKey as any,
-    label: PLATFORM_REGISTRY[platformKey as PlatformKey]?.name || platformKey,
-  }));
+  const displayPlatforms: PlatformDefinition[] = allowedPlatforms
+    .map((platformKey): PlatformDefinition => {
+      const existingDef = PLATFORM_DEFINITIONS.find((d) => d.id === platformKey);
+      if (existingDef) return existingDef;
+      const registryItem = PLATFORM_REGISTRY[platformKey as PlatformKey];
+      return {
+        id: platformKey as PlatformKey,
+        label: registryItem?.name || platformKey,
+        shortLabel: registryItem?.shortLabel || platformKey.slice(0, 2),
+        description: '',
+        accentClass: 'text-blue-400',
+        badgeClass: 'bg-blue-600/20 text-blue-400 border-blue-500/30',
+      };
+    });
 
   const toast = useToast();
 
@@ -508,7 +522,7 @@ export function SchedulingDispatcher() {
     }
     setIsEnhancingTopic(true);
     try {
-      const result: any = await ApiService.enhancePrompt(formTopic, formPlatforms[0] || 'GENERAL', formTone);
+      const result = await ApiService.enhancePrompt(formTopic, formPlatforms[0] || 'GENERAL', formTone);
       if (result.enhancedPrompt) {
         setFormTopic(result.enhancedPrompt);
         if (result.angles && result.angles.length > 0) {
@@ -518,8 +532,8 @@ export function SchedulingDispatcher() {
           toast.success('Prompt magic-enhanced successfully!');
         }
       }
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to enhance prompt.');
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Failed to enhance prompt.'));
     } finally {
       setIsEnhancingTopic(false);
     }
@@ -532,14 +546,14 @@ export function SchedulingDispatcher() {
     }
     setGeneratingSample(true);
     try {
-      const res: any = await ApiService.generateAiContent(
+      const res = await ApiService.generateAiContent(
         formTopic || 'Daily business growth updates & AI productivity workflows',
         formTone,
         formPlatforms,
         { emojiDensity: formEmojiDensity, hashtagCount: formHashtagCount, formatStyle: formFormatStyle, contentLength: formContentLength }
       );
       if (res) {
-        const draftMap = res.adaptedPosts || res;
+        const draftMap = res.adaptedPosts || {};
         setSampleDrafts({
           INSTAGRAM: draftMap.INSTAGRAM || res.INSTAGRAM || res.content || '',
           LINKEDIN: draftMap.LINKEDIN || res.LINKEDIN || res.content || '',
@@ -548,7 +562,7 @@ export function SchedulingDispatcher() {
         });
         toast.success('Generated live sample AI post preview!');
       }
-    } catch (err: any) {
+    } catch {
       toast.error('Could not generate sample preview.');
     } finally {
       setGeneratingSample(false);
@@ -568,15 +582,17 @@ export function SchedulingDispatcher() {
   };
 
   useEffect(() => {
-    fetchSchedulesData();
-    fetchPostsData();
+    queueMicrotask(() => {
+      void fetchSchedulesData();
+      void fetchPostsData();
+    });
   }, []);
 
   const handleUploadScheduleCustomMedia = async (file: File) => {
     setUploadingScheduleMedia(true);
     try {
       const uploadRes = await ApiService.uploadMedia(file);
-      const url = (uploadRes as any)?.fileUrl || (uploadRes as any)?.url;
+      const url = uploadRes?.fileUrl || (uploadRes as { url?: string })?.url;
       if (url) {
         setFormCustomImageUrl(url);
         setFormImageMode('CUSTOM_UPLOAD');
@@ -642,16 +658,22 @@ export function SchedulingDispatcher() {
     setFormTimezone(sched.timezone || 'Asia/Kolkata');
     setFormDays(sched.daysOfWeek || ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN']);
     setFormRepeat(sched.repeatType || 'WEEKLY');
-    setFormPlatforms((sched.targetPlatforms as any) || ['LINKEDIN']);
-    setFormAccountIds((sched as any).targetAccountIds?.length > 0 ? (sched as any).targetAccountIds : connectedAccounts.map((a) => a.id));
+    setFormPlatforms((sched.targetPlatforms as PlatformKey[]) || ['LINKEDIN']);
+    setFormAccountIds(sched.targetAccountIds?.length ? sched.targetAccountIds : connectedAccounts.map((a) => a.id));
     setFormTone(sched.tone || 'ENGAGING');
     setFormFormatStyle('SINGLE');
     setFormEmojiDensity('LOW');
     setFormHashtagCount('NONE');
     setFormContentLength('BALANCED');
     setFormTopic(sched.topicPrompt || '');
-    setFormImageMode((sched as any).imageMode || ((sched as any).includeImage ? 'AI_FLUX' : 'NONE'));
-    setFormCustomImageUrl((sched as any).customImageUrl || '');
+    setFormImageMode(
+      sched.imageMode === 'AI_FLUX' || sched.imageMode === 'CUSTOM_UPLOAD' || sched.imageMode === 'NONE'
+        ? sched.imageMode
+        : sched.includeImage
+        ? 'AI_FLUX'
+        : 'NONE'
+    );
+    setFormCustomImageUrl(sched.customImageUrl || '');
     setFormJourneyPlan(sched.journeyPlan || null);
     setFormVoiceSamples(Array.isArray(sched.voiceSamples) ? sched.voiceSamples : []);
     setSampleDrafts(null);
@@ -687,15 +709,15 @@ export function SchedulingDispatcher() {
         setPendingUpdateIds(prev => Array.from(new Set([...prev, editingSchedule.id])));
         toast.success('Campaign updated successfully!');
       } else {
-        const newSched: any = await ApiService.createSchedule(payload);
-        if (newSched?.schedule?.id) {
-          setPendingUpdateIds(prev => Array.from(new Set([...prev, newSched.schedule.id])));
+        const created = await ApiService.createSchedule(payload);
+        if (created?.id) {
+          setPendingUpdateIds(prev => Array.from(new Set([...prev, created.id])));
         }
         toast.success('New smart campaign created!');
       }
       setIsModalOpen(false);
       fetchSchedulesData();
-    } catch (err: any) {
+    } catch {
       toast.error('Failed to save campaign.');
     } finally {
       setSaving(false);
@@ -723,8 +745,8 @@ export function SchedulingDispatcher() {
       toast.success(`Dispatched campaign "${sched.name}"`);
       fetchSchedulesData();
       fetchPostsData();
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Failed to trigger dispatch.');
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, 'Failed to trigger dispatch.'));
     } finally { setRunningId(null); }
   };
 
@@ -744,7 +766,7 @@ export function SchedulingDispatcher() {
     } else { setFormDays([...formDays, dayKey]); }
   };
 
-  const handleTogglePlatform = (platId: 'INSTAGRAM' | 'LINKEDIN' | 'X' | 'FACEBOOK') => {
+  const handleTogglePlatform = (platId: PlatformKey) => {
     if (formPlatforms.includes(platId)) {
       if (formPlatforms.length === 1) { toast.error('Select at least one channel.'); return; }
       setFormPlatforms(formPlatforms.filter(p => p !== platId));
@@ -931,11 +953,11 @@ export function SchedulingDispatcher() {
                     </span>
                   ))}
 
-                  {(sched as any).imageMode === 'AI_FLUX' || (sched as any).includeImage ? (
+                  {sched.imageMode === 'AI_FLUX' || sched.includeImage ? (
                     <span className="text-[10px] font-bold px-2 py-1 rounded-lg bg-[#2563EB]/10 text-[#2563EB]">
                       AI Image
                     </span>
-                  ) : (sched as any).imageMode === 'CUSTOM_UPLOAD' ? (
+                  ) : sched.imageMode === 'CUSTOM_UPLOAD' ? (
                     <span className="text-[10px] font-bold px-2 py-1 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
                       Uploaded Media
                     </span>
@@ -1088,18 +1110,18 @@ export function SchedulingDispatcher() {
                       Target Channels & Accounts
                     </label>
                     <ChannelTargetChips
-                      selectablePlatforms={displayPlatforms as any}
+                      selectablePlatforms={displayPlatforms}
                       connectedPlatforms={connectedPlatforms}
                       connectedAccounts={connectedAccounts}
-                      selectedPlatforms={formPlatforms as any}
+                      selectedPlatforms={formPlatforms}
                       selectedAccountIds={formAccountIds}
-                      onTogglePlatform={(platId) => handleTogglePlatform(platId as any)}
+                      onTogglePlatform={(platId) => handleTogglePlatform(platId)}
                       onToggleAccount={(accId, platId) => {
                         setFormAccountIds((prev) =>
                           prev.includes(accId) ? prev.filter((id) => id !== accId) : [...prev, accId]
                         );
-                        if (!formPlatforms.includes(platId as any)) {
-                          setFormPlatforms((prev) => [...prev, platId as any]);
+                        if (!formPlatforms.includes(platId)) {
+                          setFormPlatforms((prev) => [...prev, platId]);
                         }
                       }}
                     />

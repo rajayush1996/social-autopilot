@@ -10,6 +10,7 @@ import ApiService from '@/services/apiService';
 import { User, isPublicPath } from '@/lib/api';
 import { ROUTE_PAGE_TITLES, STORAGE_KEYS } from '@/config/constants';
 import socketClient from '@/utils/socket';
+import { useIsClient } from '@/utils/useIsClient';
 import { Sparkles } from 'lucide-react';
 
 function MinimalSaaSPageLoader({ message = 'Loading workspace...' }: { message?: string }) {
@@ -49,24 +50,22 @@ function MinimalSaaSPageLoader({ message = 'Loading workspace...' }: { message?:
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const [mounted, setMounted] = useState(false);
+  const mounted = useIsClient();
   const [hasToken, setHasToken] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   useEffect(() => {
-    setMobileNavOpen(false);
+    queueMicrotask(() => setMobileNavOpen(false));
   }, [pathname]);
 
   useEffect(() => {
-    setMounted(true);
-
     const token = typeof window !== 'undefined' ? localStorage.getItem(STORAGE_KEYS.AUTH_TOKEN) : null;
     const isPublic = isPublicPath(pathname);
     const isAuthRoute = pathname === '/login' || pathname === '/signup';
 
     if (!token) {
-      setHasToken(false);
+      queueMicrotask(() => setHasToken(false));
       if (typeof window !== 'undefined') {
         localStorage.removeItem(STORAGE_KEYS.USER_ID);
       }
@@ -74,7 +73,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         router.replace('/login');
       }
     } else {
-      setHasToken(true);
+      queueMicrotask(() => setHasToken(true));
       if (isAuthRoute) {
         // Verify token validity before redirecting to dashboard
         ApiService.getMe()
