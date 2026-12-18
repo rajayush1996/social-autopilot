@@ -701,6 +701,9 @@ export default function Home() {
             <p className="text-[var(--text-secondary)] leading-relaxed">
               Write once, adapt natively, and publish across your social channels on schedule.
             </p>
+            <p className="text-[11px] font-semibold text-[var(--text-primary)]">
+              OmniSync&trade; is a product by Avenar.
+            </p>
           </div>
 
           <div className="space-y-2">
@@ -723,13 +726,17 @@ export default function Home() {
           </div>
 
           <div className="space-y-2">
-            <p className="font-bold text-[var(--text-primary)] uppercase tracking-wider text-[11px]">Legal</p>
+            <p className="font-bold text-[var(--text-primary)] uppercase tracking-wider text-[11px]">Legal &amp; Support</p>
             <ul className="space-y-1.5 text-[var(--text-secondary)]">
               <li><Link href="/privacy" className="hover:text-[var(--text-primary)]">Privacy Policy</Link></li>
               <li><Link href="/terms" className="hover:text-[var(--text-primary)]">Terms of Service</Link></li>
               <li><Link href="/data-deletion" className="hover:text-[var(--text-primary)]">Data Deletion</Link></li>
+              <li><a href="mailto:support@omnisyncapp.com" className="hover:text-[var(--text-primary)]">support@omnisyncapp.com</a></li>
             </ul>
           </div>
+        </div>
+        <div className="border-t border-[var(--border-color)]/70 py-4 px-4 sm:px-6 text-center text-[11px] text-[var(--text-secondary)]">
+          &copy; {new Date().getFullYear()} Avenar. All rights reserved. OmniSync&trade; is owned and operated by Avenar.
         </div>
       </footer>
     </div>

@@ -203,7 +203,7 @@ export default function PrivacyPolicy() {
               <p>You maintain full control and ownership of your accounts and data:</p>
               <ul className="list-disc pl-5 space-y-1.5 text-xs text-[var(--text-secondary)]">
                 <li>
-                  <strong className="text-[var(--text-primary)]">1-Click Disconnection:</strong> You can disconnect any social account from the <em>Connected Accounts</em> page at any time to instantly delete its stored tokens.
+                  <strong className="text-[var(--text-primary)]">1-Click Disconnection:</strong> You can disconnect any social account from the <em>Channels</em> page at any time to instantly delete its stored tokens.
                 </li>
                 <li>
                   <strong className="text-[var(--text-primary)]">Revoke via Provider:</strong> You can revoke permissions directly from your Facebook / Instagram Settings, LinkedIn Authorized Apps, or X Connected Apps.

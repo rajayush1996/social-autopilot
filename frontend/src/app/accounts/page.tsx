@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, useRef, useCallback } from 'react';
+import Link from 'next/link';
 import { createPortal } from 'react-dom';
 import {
   ExternalLink,
@@ -400,12 +401,12 @@ export default function SocialAccountsPage() {
                   {!isLinked && (
                     <div className="shrink-0">
                       {!isPlanAllowed ? (
-                        <a
+                        <Link
                           href="/profile"
                           className="min-h-[44px] px-4 py-2 bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/25 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-colors"
                         >
-                          <span>Upgrade to Connect</span>
-                        </a>
+                          <span>View Plan Access</span>
+                        </Link>
                       ) : plt.id === 'LINKEDIN' ? (
                         <div className="flex items-center gap-2 flex-wrap">
                           <button

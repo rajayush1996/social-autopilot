@@ -184,9 +184,12 @@ export default function LoginPage() {
       </form>
 
       {/* Security Trust Badge */}
-      <div className="pt-2 border-t border-[var(--border-color)]/70 flex items-center justify-center gap-1.5 text-[11px] text-[var(--text-secondary)] font-semibold">
-        <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
-        <span>256-bit SSL Bank-Grade Encryption</span>
+      <div className="pt-2 border-t border-[var(--border-color)]/70 flex flex-col items-center justify-center gap-1 text-[11px] text-[var(--text-secondary)] font-semibold">
+        <div className="flex items-center gap-1.5">
+          <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
+          <span>256-bit SSL Bank-Grade Encryption</span>
+        </div>
+        <span className="text-[10px] opacity-80">OmniSync by Avenar</span>
       </div>
 
       {/* Switch to Signup */}
