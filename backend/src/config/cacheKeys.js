@@ -32,6 +32,9 @@ export const CACHE_KEYS = {
   
   // System Feature Config
   FEATURE_CONFIG: (featureKey) => `app:system:feature:${featureKey}`,
+
+  // OmniBrain Document Scanner SHA-256 Deduplication Cache
+  SCANNER_FILE: (sha256) => `app:scanner:file:${sha256}`,
   
   // Wildcard patterns for bulk eviction
   PATTERNS: {
