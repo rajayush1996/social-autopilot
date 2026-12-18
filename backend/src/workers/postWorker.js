@@ -10,6 +10,7 @@ import {
   LINKEDIN_SAFETY_SHIELD,
   TOKEN_INVALID_KEYWORDS,
   DISCONNECT_REASON,
+  ACCOUNT_STATUS_ACTION,
 } from '../config/constants.js';
 import QueueManager from '../queues/queueManager.js';
 import SocialAdapterFactory from '../services/social/socialAdapterFactory.js';
@@ -45,13 +46,20 @@ async function countDailyLinkedInActions({ socialAccountId, userId, logMarker })
 }
 
 /**
- * Execute delayed LinkedIn Tri-Shield Auto-Like with fresh token lookup.
+ * Execute delayed LinkedIn Tri-Shield Auto-Like with fresh token lookup scoped to the target socialAccountId.
  */
-export async function executeLinkedInAutoLike({ postId, userId, socialAccountId, platformAccountId, externalPostId }) {
-  const adapter = SocialAdapterFactory.getAdapter(SOCIAL_PLATFORM.LINKEDIN);
+export async function executeLinkedInAutoLike(
+  { postId, userId, socialAccountId = null, platformAccountId, externalPostId },
+  deps = {}
+) {
+  const resolveAdapter = deps.getAdapter || ((p) => SocialAdapterFactory.getAdapter(p));
+  const resolveToken = deps.getValidAccessToken || getValidAccessToken;
+  const db = deps.prisma || prisma;
+
+  const adapter = resolveAdapter(SOCIAL_PLATFORM.LINKEDIN);
   if (typeof adapter.reactToPost !== 'function') return null;
 
-  const validAccessToken = await getValidAccessToken(userId, SOCIAL_PLATFORM.LINKEDIN);
+  const validAccessToken = await resolveToken(userId, SOCIAL_PLATFORM.LINKEDIN, socialAccountId || null);
   const reactRes = await adapter.reactToPost({
     accessToken: validAccessToken,
     authorUrn: platformAccountId,
@@ -61,7 +69,7 @@ export async function executeLinkedInAutoLike({ postId, userId, socialAccountId,
 
   if (reactRes?.success) {
     logger.info(`[BullMQ Worker] ✅ Tri-Shield Auto-Like registered for LinkedIn post ${externalPostId}!`);
-    await prisma.socialPostLog.create({
+    await db.socialPostLog.create({
       data: {
         postId,
         socialAccountId: socialAccountId || null,
@@ -77,13 +85,20 @@ export async function executeLinkedInAutoLike({ postId, userId, socialAccountId,
 }
 
 /**
- * Execute delayed LinkedIn Tri-Shield Auto First Comment with fresh token lookup.
+ * Execute delayed LinkedIn Tri-Shield Auto First Comment with fresh token lookup scoped to the target socialAccountId.
  */
-export async function executeLinkedInFirstComment({ postId, userId, socialAccountId, platformAccountId, externalPostId, commentText }) {
-  const adapter = SocialAdapterFactory.getAdapter(SOCIAL_PLATFORM.LINKEDIN);
+export async function executeLinkedInFirstComment(
+  { postId, userId, socialAccountId = null, platformAccountId, externalPostId, commentText },
+  deps = {}
+) {
+  const resolveAdapter = deps.getAdapter || ((p) => SocialAdapterFactory.getAdapter(p));
+  const resolveToken = deps.getValidAccessToken || getValidAccessToken;
+  const db = deps.prisma || prisma;
+
+  const adapter = resolveAdapter(SOCIAL_PLATFORM.LINKEDIN);
   if (typeof adapter.postComment !== 'function' || !commentText) return null;
 
-  const validAccessToken = await getValidAccessToken(userId, SOCIAL_PLATFORM.LINKEDIN);
+  const validAccessToken = await resolveToken(userId, SOCIAL_PLATFORM.LINKEDIN, socialAccountId || null);
   const commentRes = await adapter.postComment({
     accessToken: validAccessToken,
     authorUrn: platformAccountId,
@@ -93,7 +108,7 @@ export async function executeLinkedInFirstComment({ postId, userId, socialAccoun
 
   if (commentRes) {
     logger.info(`[BullMQ Worker] ✅ First comment posted safely to LinkedIn post ${externalPostId}!`);
-    await prisma.socialPostLog.create({
+    await db.socialPostLog.create({
       data: {
         postId,
         socialAccountId: socialAccountId || null,
@@ -106,6 +121,19 @@ export async function executeLinkedInFirstComment({ postId, userId, socialAccoun
     }).catch(() => {});
   }
   return commentRes;
+}
+
+/**
+ * Resolve exact target accounts to publish to without leaking across unrelated accounts when targetAccountIds are explicitly chosen.
+ */
+export function resolveTargetAccountsToPublish({ userAccounts = [], targetPlatforms = [], resolvedTargetAccountIds = [] }) {
+  if (Array.isArray(resolvedTargetAccountIds) && resolvedTargetAccountIds.length > 0) {
+    return userAccounts.filter((acc) => resolvedTargetAccountIds.includes(acc.id));
+  }
+
+  return targetPlatforms
+    .map((p) => userAccounts.find((acc) => acc.platform === p))
+    .filter(Boolean);
 }
 
 /**
@@ -174,19 +202,14 @@ export async function processPostPublishing(postId) {
     }
   }
 
-  let accountsToPublish = [];
-  if (resolvedTargetAccountIds.length > 0) {
-    accountsToPublish = userAccounts.filter((acc) => resolvedTargetAccountIds.includes(acc.id));
-  }
-  
-  if (accountsToPublish.length === 0) {
-    accountsToPublish = targetPlatforms
-      .map((p) => userAccounts.find((acc) => acc.platform === p))
-      .filter(Boolean);
-  }
+  let accountsToPublish = resolveTargetAccountsToPublish({
+    userAccounts,
+    targetPlatforms,
+    resolvedTargetAccountIds,
+  });
 
-  // Fallback if accounts list is empty
-  if (accountsToPublish.length === 0) {
+  // Fallback when no explicit account IDs were targeted and no active accounts were found
+  if (accountsToPublish.length === 0 && resolvedTargetAccountIds.length === 0) {
     accountsToPublish = targetPlatforms.map((p) => ({
       id: null,
       platform: p,
@@ -201,6 +224,9 @@ export async function processPostPublishing(postId) {
   const executionLogs = [];
 
   try {
+    if (accountsToPublish.length === 0 && resolvedTargetAccountIds.length > 0) {
+      throw new Error('None of the selected social accounts are active anymore. Please reconnect your channel in Accounts.');
+    }
     for (const account of accountsToPublish) {
       const platform = account.platform;
 
@@ -242,8 +268,8 @@ export async function processPostPublishing(postId) {
         // Convert any Markdown **bold** or *italic* text into native Unicode characters for LinkedIn/X/Instagram
         platformCaption = convertMarkdownToUnicode(platformCaption || '');
 
-        // Get valid access token (auto-refreshes if expired)
-        const validAccessToken = await getValidAccessToken(post.userId, platform);
+        // Get valid access token scoped to this specific socialAccount ID (auto-refreshes if expired)
+        const validAccessToken = await getValidAccessToken(post.userId, platform, account?.id || null);
         const platformAccountId = account?.platformAccountId || `mock_${platform.toLowerCase()}_user`;
 
         // Creational + Strategy Design Patterns: Resolve strategy adapter at runtime via Factory
@@ -394,6 +420,7 @@ export async function processPostPublishing(postId) {
           socketManager.emitAccountStatusChange({
             userId: post.userId,
             platform,
+            action: ACCOUNT_STATUS_ACTION.DISCONNECTED,
             connected: false,
             reason: DISCONNECT_REASON.TOKEN_INVALID,
           });
