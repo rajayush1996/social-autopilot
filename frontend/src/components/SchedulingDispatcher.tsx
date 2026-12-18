@@ -37,6 +37,12 @@ import ChannelTargetChips from '@/components/ChannelTargetChips';
 import { SocialAccount } from '@/lib/api';
 import { getReviewPipelineNarrative } from '@/utils/date';
 import { findPendingPostForSchedule } from '@/utils/scheduleHelpers';
+import OmniBrainJourneyPlanner from '@/components/OmniBrainJourneyPlanner';
+import {
+  type JourneyPlanOption,
+  formatActivePhasePill,
+  sanitizeVoiceSamplesList,
+} from '@/utils/omniBrainHelpers';
 
 import {
   SOCIAL_PLATFORMS,
@@ -456,6 +462,10 @@ export function SchedulingDispatcher() {
   // 🌟 Generated Images State lifted up for Live Previews
   const [generatedAssets, setGeneratedAssets] = useState<Array<{ day: number; url: string; prompt: string }>>([]);
 
+  // 🧠 OmniBrain Multi-Phase Journey & Creator Voice DNA
+  const [formJourneyPlan, setFormJourneyPlan] = useState<JourneyPlanOption | null>(null);
+  const [formVoiceSamples, setFormVoiceSamples] = useState<string[]>([]);
+
   const [saving, setSaving] = useState<boolean>(false);
   const [pendingUpdateIds, setPendingUpdateIds] = useState<string[]>([]);
   const [connectedAccounts, setConnectedAccounts] = useState<SocialAccount[]>([]);
@@ -610,12 +620,14 @@ export function SchedulingDispatcher() {
     setFormAccountIds(singleAccountIds);
     setFormTone('ENGAGING');
     setFormFormatStyle('SINGLE');
-    setFormEmojiDensity('MEDIUM');
-    setFormHashtagCount('MODERATE');
+    setFormEmojiDensity('LOW');
+    setFormHashtagCount('NONE');
     setFormContentLength('BALANCED');
     setFormTopic('');
     setFormImageMode('AI_FLUX');
     setFormCustomImageUrl('');
+    setFormJourneyPlan(null);
+    setFormVoiceSamples([]);
     setSampleDrafts(null);
     setGeneratedAssets([]); // Reset images on open
     setWizardStep(1);
@@ -634,12 +646,14 @@ export function SchedulingDispatcher() {
     setFormAccountIds((sched as any).targetAccountIds?.length > 0 ? (sched as any).targetAccountIds : connectedAccounts.map((a) => a.id));
     setFormTone(sched.tone || 'ENGAGING');
     setFormFormatStyle('SINGLE');
-    setFormEmojiDensity('MEDIUM');
-    setFormHashtagCount('MODERATE');
+    setFormEmojiDensity('LOW');
+    setFormHashtagCount('NONE');
     setFormContentLength('BALANCED');
     setFormTopic(sched.topicPrompt || '');
     setFormImageMode((sched as any).imageMode || ((sched as any).includeImage ? 'AI_FLUX' : 'NONE'));
     setFormCustomImageUrl((sched as any).customImageUrl || '');
+    setFormJourneyPlan(sched.journeyPlan || null);
+    setFormVoiceSamples(Array.isArray(sched.voiceSamples) ? sched.voiceSamples : []);
     setSampleDrafts(null);
     setGeneratedAssets([]); // Reset images on open
     setWizardStep(1);
@@ -663,6 +677,8 @@ export function SchedulingDispatcher() {
         includeImage: formImageMode === 'AI_FLUX',
         imageMode: formImageMode,
         customImageUrl: formImageMode === 'CUSTOM_UPLOAD' ? formCustomImageUrl : null,
+        journeyPlan: formJourneyPlan,
+        voiceSamples: sanitizeVoiceSamplesList(formVoiceSamples),
         isActive: true,
       };
 
@@ -857,6 +873,7 @@ export function SchedulingDispatcher() {
           {schedules.map((sched) => {
             const isToggling = togglingId === sched.id;
             const isRunning = runningId === sched.id;
+            const journeyPill = formatActivePhasePill(sched.journeyPlan);
 
             return (
               <div
@@ -872,12 +889,22 @@ export function SchedulingDispatcher() {
                     <AlarmClock className="h-5 w-5" />
                   </div>
                   <div className="space-y-1 min-w-0">
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${sched.isActive ? 'bg-emerald-500' : 'bg-slate-400'}`} />
                       <h3 className="font-bold text-sm text-[var(--text-primary)] truncate">{sched.name}</h3>
+                      {journeyPill && (
+                        <span
+                          title={journeyPill.phaseTitle}
+                          className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#2563EB]/10 text-[#2563EB] border border-[#2563EB]/20 shrink-0"
+                        >
+                          {journeyPill.label}
+                        </span>
+                      )}
                     </div>
                     <p className="text-xs text-[var(--text-secondary)] line-clamp-1">
-                      {sched.topicPrompt || 'General brand updates'}
+                      {journeyPill
+                        ? `${journeyPill.phaseTitle} · ${sched.journeyPlan?.title}`
+                        : sched.topicPrompt || 'General brand updates'}
                     </p>
                   </div>
                 </div>
@@ -1343,6 +1370,15 @@ export function SchedulingDispatcher() {
                     </div>
                   </div>
 
+                  {/* OmniBrain Multi-Format Scanner + Phase Journey Planner + Voice DNA */}
+                  <OmniBrainJourneyPlanner
+                    topicPrompt={formTopic}
+                    selectedJourney={formJourneyPlan}
+                    onSelectJourney={setFormJourneyPlan}
+                    voiceSamples={formVoiceSamples}
+                    onVoiceSamplesChange={setFormVoiceSamples}
+                  />
+
                   {/* Post Image Mode Studio */}
                   <CampaignCreativeStudio
                     campaignTopic={formTopic}
@@ -1379,6 +1415,20 @@ export function SchedulingDispatcher() {
                       <span className="text-[11px] text-[var(--text-secondary)] block">Channels</span>
                       <span className="font-bold text-[#2563EB]">{formPlatforms.join(', ')}</span>
                     </div>
+                    {(formJourneyPlan || formVoiceSamples.length > 0) && (
+                      <div className="col-span-2 sm:col-span-4 pt-2 border-t border-[var(--border-color)] flex flex-wrap items-center gap-2">
+                        {formJourneyPlan && (
+                          <span className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-[#2563EB]/10 text-[#2563EB] border border-[#2563EB]/20">
+                            OmniBrain Journey: {formJourneyPlan.title} ({formJourneyPlan.phases.length} phases)
+                          </span>
+                        )}
+                        {formVoiceSamples.length > 0 && (
+                          <span className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                            Voice DNA: {formVoiceSamples.length} manual post sample{formVoiceSamples.length > 1 ? 's' : ''}
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   {/* Sample Post Preview Generator */}

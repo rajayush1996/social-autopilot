@@ -3,6 +3,7 @@ import CONFIG from '@/config';
 import { API_ENDPOINTS } from '@/config/constants';
 import type { PlatformId } from '@/config/platforms';
 import { IMAGE_ASPECT_RATIOS, type ImageAspectRatio } from '@/constants/platforms';
+import type { JourneyPlanOption, ScanDocumentsResponse } from '@/utils/omniBrainHelpers';
 
 export interface FeatureConfig {
   id: string;
@@ -23,8 +24,14 @@ export interface AutomationSchedule {
   repeatType: string;
   isActive: boolean;
   targetPlatforms: PlatformId[];
+  targetAccountIds?: string[];
   tone: string;
   topicPrompt?: string;
+  includeImage?: boolean;
+  imageMode?: string;
+  customImageUrl?: string | null;
+  journeyPlan?: JourneyPlanOption | null;
+  voiceSamples?: string[];
   lastDraftAt?: string;
   lastRunAt?: string;
   nextRunAt?: string;
@@ -104,6 +111,25 @@ export class ApiService {
    */
   static async deleteSchedule(id: string): Promise<void> {
     await apiClient.delete(`${API_ENDPOINTS.SCHEDULES}/${id}`);
+  }
+
+  /**
+   * Scan multi-format documents via OmniBrain and return 3 phase-by-phase journey blueprints.
+   */
+  static async scanScheduleDocuments(files: File[], prompt: string = ''): Promise<ScanDocumentsResponse> {
+    const formData = new FormData();
+    files.forEach((file) => {
+      formData.append('files', file);
+    });
+    formData.append('prompt', prompt);
+
+    const response = await apiClient.post(API_ENDPOINTS.SCAN_SCHEDULE_DOCUMENTS, formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+      },
+      timeout: 35000,
+    });
+    return response.data?.data;
   }
 
   /**

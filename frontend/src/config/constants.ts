@@ -35,6 +35,7 @@ export const API_ENDPOINTS = {
   // Scheduling Dispatcher endpoints
   DISPATCHER_STATUS: `/api/schedules/status`,
   SCHEDULES: `/api/schedules`,
+  SCAN_SCHEDULE_DOCUMENTS: `/api/schedules/scan-documents`,
   TOGGLE_SCHEDULE: (id: string) => `/api/schedules/${id}/toggle`,
   RUN_SCHEDULE_NOW: (id: string) => `/api/schedules/${id}/run-now`,
   ADMIN_TOGGLE_DISPATCHER: `/api/schedules/admin/toggle`,

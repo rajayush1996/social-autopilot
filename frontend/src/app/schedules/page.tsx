@@ -10,10 +10,10 @@ export default function SchedulesPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-[var(--border-color)]">
         <div>
           <h1 className="text-xl sm:text-2xl font-extrabold text-[var(--text-primary)] tracking-tight">
-            Auto-Pilot
+            OmniBrain Auto-Pilot
           </h1>
           <p className="text-[var(--text-secondary)] text-xs sm:text-sm mt-0.5 font-medium">
-            Set up recurring weekly posts with draft review before anything goes live.
+            Multi-document phase journeys and recurring rules — every post routes through draft approval before publishing.
           </p>
         </div>
       </div>
