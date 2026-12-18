@@ -17,6 +17,15 @@ import ImageService from './ai/imageService.js';
 
 export const SCHEDULER_FEATURE_KEY = FEATURE_KEY.SCHEDULING_DISPATCHER;
 
+export function buildPendingSchedulePostWhere({ userId, scheduleName, targetScheduledAt }) {
+  return {
+    userId,
+    status: { in: [POST_STATUS.SCHEDULED, POST_STATUS.DRAFT] },
+    scheduledAt: targetScheduledAt,
+    aiPrompt: { startsWith: `Scheduled Dispatcher: ${scheduleName}` },
+  };
+}
+
 export class ScheduleService {
   /**
    * Check if Scheduling Dispatcher feature is enabled by Admin globally.
@@ -337,15 +346,15 @@ export class ScheduleService {
       }
     })();
 
-    // Check for existing pending post for this exact target release time to avoid stacking duplicates
+    // Check for existing pending post created by this exact schedule for this release time to avoid stacking duplicates
     let postToUpdateId = updateExistingPostId;
     if (!postToUpdateId) {
       const existingPending = await prisma.post.findFirst({
-        where: {
+        where: buildPendingSchedulePostWhere({
           userId: user.id,
-          status: { in: [POST_STATUS.SCHEDULED, POST_STATUS.DRAFT] },
-          scheduledAt: targetScheduledAt,
-        },
+          scheduleName: schedule.name,
+          targetScheduledAt,
+        }),
         select: { id: true },
       });
       if (existingPending) {

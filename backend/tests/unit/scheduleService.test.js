@@ -1,6 +1,6 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert';
-import ScheduleService, { SCHEDULER_FEATURE_KEY } from '../../src/services/scheduleService.js';
+import ScheduleService, { SCHEDULER_FEATURE_KEY, buildPendingSchedulePostWhere } from '../../src/services/scheduleService.js';
 import FeatureConfigService from '../../src/services/featureConfigService.js';
 import { FEATURE_KEY } from '../../src/config/constants.js';
 
@@ -48,5 +48,17 @@ describe('ScheduleService Unit Tests', () => {
     const time = '09:30';
     assert.strictEqual(days.length, 3);
     assert.strictEqual(time, '09:30');
+  });
+
+  test('buildPendingSchedulePostWhere scopes pending post lookup to the triggering schedule name', () => {
+    const targetDate = new Date('2026-12-19T14:30:00.000Z');
+    const where = buildPendingSchedulePostWhere({
+      userId: 'user-1',
+      scheduleName: 'Evening Growth',
+      targetScheduledAt: targetDate,
+    });
+    assert.strictEqual(where.userId, 'user-1');
+    assert.strictEqual(where.scheduledAt, targetDate);
+    assert.deepStrictEqual(where.aiPrompt, { startsWith: 'Scheduled Dispatcher: Evening Growth' });
   });
 });

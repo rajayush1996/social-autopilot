@@ -36,6 +36,7 @@ import PlatformIcon from '@/components/PlatformIcon';
 import ChannelTargetChips from '@/components/ChannelTargetChips';
 import { SocialAccount } from '@/lib/api';
 import { getReviewPipelineNarrative } from '@/utils/date';
+import { findPendingPostForSchedule } from '@/utils/scheduleHelpers';
 
 import {
   SOCIAL_PLATFORMS,
@@ -698,7 +699,7 @@ export function SchedulingDispatcher() {
   const handleRunNow = async (sched: AutomationSchedule) => {
     setRunningId(sched.id);
     try {
-      const existingPendingPost = posts.find((p) => p.status === 'SCHEDULED');
+      const existingPendingPost = findPendingPostForSchedule(posts, sched.name);
       const updateTargetId = existingPendingPost ? existingPendingPost.id : undefined;
 
       await ApiService.runScheduleNow(sched.id, updateTargetId);
