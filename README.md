@@ -1,6 +1,29 @@
 # 🚀 OmniSync (Social Copilot)
 
-An enterprise-grade, multi-platform social media scheduler and automated content generator. The system leverages **OpenAI GPT** to dynamically generate and adapt posts for different social platforms, schedules them via distributed queues (**BullMQ & Redis**), handles direct media uploads, and publishes them across **Instagram**, **LinkedIn**, and **X (Twitter)**.
+An enterprise-grade, multi-platform social media scheduler and automated content generator by **Avenar**. The system leverages **OmniBrain** (**OpenAI GPT** + multi-format document scanning + Creator Voice DNA) to dynamically craft phase-by-phase campaigns, schedules them via distributed queues (**BullMQ & Redis**), handles direct media uploads, and publishes across **LinkedIn**, **Instagram**, and **X (Twitter)**.
+
+---
+
+## ⚡ Quick Start (Local Development)
+
+Run either the 1-command Windows launcher from repo root (`.\start_local.ps1`), or open 3 terminals:
+
+```powershell
+# Terminal 1 — DB (PostgreSQL :5433) & Redis (:6380) SSH tunnel
+cd backend
+npm run tunnel:dev
+
+# Terminal 2 — Express backend API + Socket.IO (:5000)
+cd backend
+npm run dev
+
+# Terminal 3 — Next.js frontend (:3000)
+cd frontend
+npm run dev
+```
+
+* Then open **`http://localhost:3000/schedules`** (or **`http://localhost:3000`**).
+* Full setup & test commands are documented in [SETUP_GUIDE.md](./SETUP_GUIDE.md).
 
 ---
 
