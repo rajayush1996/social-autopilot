@@ -7,6 +7,7 @@ import {
   OmniBrainEngine,
   OMNIBRAIN_ENGINE_NAME,
   resolveNaturalPlatformDefaults,
+  buildVoiceDnaAndJourneyDirective,
   auditAiSlopSignals,
 } from '../../src/services/aiService.js';
 
@@ -81,6 +82,31 @@ describe('AI Service & OmniBrain Unit Tests', () => {
 
     assert.ok(comment && comment.length > 10);
     assert.strictEqual(/(^|\s)#\w+/.test(comment), false, 'LinkedIn first comment should not end with hashtag spam');
+  });
+
+  it('should build Voice DNA and Active Journey directives for authentic phase-aware prompts', () => {
+    const directive = buildVoiceDnaAndJourneyDirective({
+      voiceSamples: ['We broke prod at 11 PM yesterday and fixed our queue retry logic in 14 lines.'],
+      journeyContext: {
+        phaseIndex: 1,
+        totalPhases: 3,
+        dayInPhase: 2,
+        previousContinuity: 'Day 1: Why most schedulers lose LinkedIn reach',
+        phase: {
+          name: 'Phase 2: Under the Hood',
+          goal: 'Explain SHA-256 document caching and native upload paths',
+          days: 4,
+          sourceHighlights: ['SHA-256 caching returns extracted atoms in under 10ms'],
+        },
+      },
+    });
+
+    assert.ok(directive.includes('CREATOR MANUAL VOICE DNA'));
+    assert.ok(directive.includes('We broke prod at 11 PM yesterday'));
+    assert.ok(directive.includes('ACTIVE OMNIBRAIN JOURNEY PHASE'));
+    assert.ok(directive.includes('Phase 2/3, Day 2/4'));
+    assert.ok(directive.includes('SHA-256 caching returns extracted atoms'));
+    assert.ok(directive.includes("Yesterday's Continuity Context"));
   });
 
   it('should generate X content under concise length guidelines', async () => {

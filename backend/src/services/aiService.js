@@ -63,6 +63,42 @@ export function resolveNaturalPlatformDefaults({ platform = 'GENERAL', emojiDens
 }
 
 /**
+ * Format creator Voice DNA examples and Active Journey Phase directives cleanly
+ * so OpenAI mirrors manual writing cadence and advances multi-phase arcs.
+ */
+export function buildVoiceDnaAndJourneyDirective({ voiceSamples = [], journeyContext = null } = {}) {
+  const blocks = [];
+
+  const cleanSamples = Array.isArray(voiceSamples)
+    ? voiceSamples.map((s) => String(s || '').trim()).filter((s) => s.length >= 20).slice(0, 3)
+    : [];
+
+  if (cleanSamples.length > 0) {
+    blocks.push(
+      `[CREATOR MANUAL VOICE DNA — MIRROR THIS EXACT RHYTHM & VOCABULARY]\nStudy the real manual posts below and match their casual directness, sentence length variance, punctuation, and imperfect human feel:\n${cleanSamples
+        .map((s, idx) => `Sample ${idx + 1}:\n"""\n${s.slice(0, 700)}\n"""`)
+        .join('\n\n')}`
+    );
+  }
+
+  if (journeyContext && journeyContext.phase) {
+    const { phase, phaseIndex, totalPhases, dayInPhase, previousContinuity } = journeyContext;
+    const facts = Array.isArray(phase.sourceHighlights) && phase.sourceHighlights.length > 0
+      ? `\n- Grounded Document Facts for This Phase:\n${phase.sourceHighlights.map((f) => `  * ${f}`).join('\n')}`
+      : '';
+    const continuity = previousContinuity
+      ? `\n- Yesterday's Continuity Context (do NOT repeat verbatim; naturally build onward): "${previousContinuity}"`
+      : '';
+
+    blocks.push(
+      `[ACTIVE OMNIBRAIN JOURNEY PHASE — ${phase.name} (Phase ${phaseIndex + 1}/${totalPhases}, Day ${dayInPhase}/${phase.days})]\n- Phase Objective: ${phase.goal || 'Advance the core campaign narrative with concrete value.'}${facts}${continuity}`
+    );
+  }
+
+  return blocks.join('\n\n');
+}
+
+/**
  * Audit a draft for AI clichés, format violations, length targets, and emoji/hashtag bloat.
  */
 export function auditAiSlopSignals(
@@ -255,6 +291,8 @@ export async function generatePostContent({
   isXPremium = false,
   includeImage = false,
   userId = null,
+  voiceSamples = [],
+  journeyContext = null,
 }) {
   const { emojiDensity: resolvedEmojiDensity, hashtagCount: resolvedHashtagCount } = resolveNaturalPlatformDefaults({
     platform,
@@ -355,6 +393,12 @@ export async function generatePostContent({
     // Inject Vector Memory Negative Constraints
     if (negativeConstraints) {
       systemPrompt += `\n\n${negativeConstraints}`;
+    }
+
+    // Inject Creator Voice DNA & Active Multi-Phase Journey Directive
+    const voiceAndJourneyBlock = buildVoiceDnaAndJourneyDirective({ voiceSamples, journeyContext });
+    if (voiceAndJourneyBlock) {
+      systemPrompt += `\n\n${voiceAndJourneyBlock}`;
     }
 
     // Inject Structural Archetype & Dynamic Hook Directives
@@ -1090,5 +1134,6 @@ export const OmniBrainEngine = {
   enhancePrompt,
   generateSmartFirstComment,
   resolveNaturalPlatformDefaults,
+  buildVoiceDnaAndJourneyDirective,
   auditAiSlopSignals,
 };

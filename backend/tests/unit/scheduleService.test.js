@@ -5,6 +5,11 @@ import ScheduleService, {
   buildPendingSchedulePostWhere,
   buildScheduleDiversityPrompt,
 } from '../../src/services/scheduleService.js';
+import {
+  normalizeJourneyPlan,
+  resolveActiveJourneyContext,
+  advanceJourneyPlanCursor,
+} from '../../src/services/campaignMemoryService.js';
 import FeatureConfigService from '../../src/services/featureConfigService.js';
 import { FEATURE_KEY } from '../../src/config/constants.js';
 
@@ -82,5 +87,35 @@ describe('ScheduleService Unit Tests', () => {
     });
     assert.ok(caseStudyPrompt.includes('Stripe, Linear'));
     assert.ok(!caseStudyPrompt.includes('Do NOT hijack'));
+  });
+
+  test('normalizeJourneyPlan, resolveActiveJourneyContext, and advanceJourneyPlanCursor progress day-by-day across phases', () => {
+    const plan = normalizeJourneyPlan({
+      id: 'journey_1',
+      title: 'Problem -> Mechanism -> Proof',
+      phases: [
+        { id: 'p1', name: 'Phase 1: Problem', goal: 'Highlight manual toil', days: 2, sourceHighlights: ['Fact A'] },
+        { id: 'p2', name: 'Phase 2: Mechanism', goal: 'Explain SHA-256 cache', days: 3, sourceHighlights: ['Fact B'] },
+      ],
+    });
+
+    assert.strictEqual(plan.totalDays, 5);
+    assert.strictEqual(plan.currentPhaseIndex, 0);
+    assert.strictEqual(plan.currentDayInPhase, 1);
+
+    // Day 1 -> Day 2 in Phase 1
+    const afterDay1 = advanceJourneyPlanCursor(plan, { generatedSummary: 'Hook Day 1' });
+    assert.strictEqual(afterDay1.currentPhaseIndex, 0);
+    assert.strictEqual(afterDay1.currentDayInPhase, 2);
+
+    // Day 2 -> transitions into Phase 2 Day 1 with continuity from Phase 1
+    const afterDay2 = advanceJourneyPlanCursor(afterDay1, { generatedSummary: 'Hook Day 2' });
+    assert.strictEqual(afterDay2.currentPhaseIndex, 1);
+    assert.strictEqual(afterDay2.currentDayInPhase, 1);
+
+    const activeCtx = resolveActiveJourneyContext({ _journeyPlan: afterDay2 });
+    assert.strictEqual(activeCtx.phase.name, 'Phase 2: Mechanism');
+    assert.strictEqual(activeCtx.dayInPhase, 1);
+    assert.strictEqual(activeCtx.previousContinuity, 'Hook Day 2');
   });
 });

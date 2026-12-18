@@ -5,7 +5,10 @@ import FeatureConfigService from './featureConfigService.js';
 import PostService from './postService.js';
 import UserService from './userService.js';
 import { generatePostContent } from './aiService.js';
-import CampaignMemoryService from './campaignMemoryService.js';
+import CampaignMemoryService, {
+  normalizeJourneyPlan,
+  resolveActiveJourneyContext,
+} from './campaignMemoryService.js';
 import { enqueuePostJob } from '../queues/postQueue.js';
 import { POST_STATUS, ACTIVE_LIVE_PLATFORMS, FEATURE_KEY } from '../config/constants.js';
 import logger from '../utils/logger.js';
@@ -86,6 +89,8 @@ export class ScheduleService {
     return schedules.map(s => ({
       ...s,
       targetAccountIds: s.campaignMemory?._targetAccountIds || [],
+      journeyPlan: s.campaignMemory?._journeyPlan || null,
+      voiceSamples: s.campaignMemory?._voiceSamples || [],
     }));
   }
 
@@ -100,6 +105,8 @@ export class ScheduleService {
     return {
       ...sched,
       targetAccountIds: sched.campaignMemory?._targetAccountIds || [],
+      journeyPlan: sched.campaignMemory?._journeyPlan || null,
+      voiceSamples: sched.campaignMemory?._voiceSamples || [],
     };
   }
 
@@ -123,11 +130,23 @@ export class ScheduleService {
       includeImage,
       imageMode,
       customImageUrl,
+      journeyPlan,
+      voiceSamples,
     } = data;
 
     const memory = CampaignMemoryService.getDefaultMemory(null, name || 'Automated Daily Pulse');
     if (Array.isArray(targetAccountIds)) {
       memory._targetAccountIds = targetAccountIds;
+    }
+    const normalizedPlan = normalizeJourneyPlan(journeyPlan);
+    if (normalizedPlan) {
+      memory._journeyPlan = normalizedPlan;
+    }
+    if (Array.isArray(voiceSamples)) {
+      memory._voiceSamples = voiceSamples
+        .map((s) => String(s || '').trim().slice(0, 1200))
+        .filter((s) => s.length >= 15)
+        .slice(0, 5);
     }
 
     const result = await prisma.automationSchedule.create({
@@ -157,6 +176,8 @@ export class ScheduleService {
     return {
       ...result,
       targetAccountIds: result.campaignMemory?._targetAccountIds || [],
+      journeyPlan: result.campaignMemory?._journeyPlan || null,
+      voiceSamples: result.campaignMemory?._voiceSamples || [],
     };
   }
 
@@ -170,9 +191,17 @@ export class ScheduleService {
     }
 
     let updatedMemory = existing.campaignMemory || CampaignMemoryService.getDefaultMemory(null, data.name || existing.name);
-    if (data.targetAccountIds !== undefined) {
-      if (typeof updatedMemory === 'object' && updatedMemory !== null) {
+    if (typeof updatedMemory === 'object' && updatedMemory !== null) {
+      if (data.targetAccountIds !== undefined) {
         updatedMemory._targetAccountIds = Array.isArray(data.targetAccountIds) ? data.targetAccountIds : [];
+      }
+      if (data.journeyPlan !== undefined) {
+        updatedMemory._journeyPlan = data.journeyPlan ? normalizeJourneyPlan(data.journeyPlan) : null;
+      }
+      if (data.voiceSamples !== undefined) {
+        updatedMemory._voiceSamples = Array.isArray(data.voiceSamples)
+          ? data.voiceSamples.map((s) => String(s || '').trim().slice(0, 1200)).filter((s) => s.length >= 15).slice(0, 5)
+          : [];
       }
     }
 
@@ -200,6 +229,8 @@ export class ScheduleService {
     return {
       ...updated,
       targetAccountIds: updated.campaignMemory?._targetAccountIds || [],
+      journeyPlan: updated.campaignMemory?._journeyPlan || null,
+      voiceSamples: updated.campaignMemory?._voiceSamples || [],
     };
   }
 
@@ -288,27 +319,35 @@ export class ScheduleService {
       recentHooks,
     });
 
-    // 3. Generate AI content with OmniBrain anti-repetition memory contract
+    const activeJourney = resolveActiveJourneyContext(memoryContract);
+    const voiceSamples = Array.isArray(memoryContract?._voiceSamples) ? memoryContract._voiceSamples : [];
+
+    // 3. Generate AI content with OmniBrain anti-repetition memory, Voice DNA, & Active Phase
     const isImageRequested = schedule.includeImage || schedule.imageMode === 'AI_FLUX';
     const aiResult = await generatePostContent({
       prompt: context,
       platform: schedule.targetPlatforms[0] || 'GENERAL',
-      tone: schedule.tone || 'ENGAGING',
+      tone: activeJourney?.phase?.toneHint || schedule.tone || 'ENGAGING',
+      formatStyle: activeJourney?.phase?.preferredFormat || 'SINGLE',
       brandContext: context,
       contentSummary: memorySummaryStr,
       includeImage: isImageRequested,
       userId: schedule.userId,
+      voiceSamples,
+      journeyContext: activeJourney,
     });
 
     if (!aiResult || !aiResult.content) {
       throw new Error('Failed to generate AI post content.');
     }
 
-    // 4. Auto-detect generated brand name and dual-sync update to Campaign Memory
+    // 4. Auto-detect generated brand name and dual-sync update to Campaign Memory & Journey Cursor
     const detectedBrand = aiResult.visualMeta?.brandName || extractBrandFromContent(aiResult.content);
+    const firstHookLine = aiResult.content.split('\n')[0] || '';
     await CampaignMemoryService.updateCampaignMemory(schedule.id, {
       brandName: detectedBrand,
-      hookText: aiResult.content.split('\n')[0] || '',
+      hookText: firstHookLine,
+      journeySummary: activeJourney ? `${activeJourney.phase.name}: ${firstHookLine.slice(0, 90)}` : undefined,
     });
 
     // Calculate exact target scheduled timestamp using schedule's timeOfDay (e.g. 20:00) and timezone (e.g. Asia/Kolkata)
