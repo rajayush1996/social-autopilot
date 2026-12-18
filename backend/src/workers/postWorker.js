@@ -24,6 +24,7 @@ import CacheService from '../services/cacheService.js';
 import { CACHE_KEYS } from '../config/cacheKeys.js';
 import { generateSmartFirstComment } from '../services/aiService.js';
 import FeatureConfigService from '../services/featureConfigService.js';
+import EngagementService, { resolvePostLinkedInEngagement } from '../services/engagementService.js';
 import fs from 'fs';
 import path from 'path';
 
@@ -223,6 +224,11 @@ export async function processPostPublishing(postId) {
   let failureCount = 0;
   const executionLogs = [];
 
+  let userEngagementSettings = null;
+  try {
+    userEngagementSettings = await EngagementService.getUserEngagementSettings(post.userId);
+  } catch (e) {}
+
   try {
     if (accountsToPublish.length === 0 && resolvedTargetAccountIds.length > 0) {
       throw new Error('None of the selected social accounts are active anymore. Please reconnect your channel in Accounts.');
@@ -300,9 +306,13 @@ export async function processPostPublishing(postId) {
 
           // LinkedIn Algorithm Anti-Spam Safety Shield Engine (Auto-Comment & Auto-Like)
           if (platform === SOCIAL_PLATFORM.LINKEDIN && result.externalPostId) {
+            const engagementPrefs = resolvePostLinkedInEngagement({
+              post,
+              engagementSettings: userEngagementSettings || undefined,
+            });
+
             // 1. AUTO-LIKE WITH TRI-SHIELD HUMAN JITTER
-            const isAutoLikeDisabled = post.aiPrompt?.includes('AutoLike:false');
-            if (!isAutoLikeDisabled && typeof adapter.reactToPost === 'function') {
+            if (engagementPrefs.autoLike && typeof adapter.reactToPost === 'function') {
               try {
                 // Shield 1: Check Per-Account Daily Rate Limit Cap
                 const dailyLikeCount = await countDailyLinkedInActions({
@@ -342,7 +352,7 @@ export async function processPostPublishing(postId) {
             }
 
             // 2. AUTO FIRST COMMENT WITH REACH PROTECTION SHIELD
-            if (typeof adapter.postComment === 'function') {
+            if (engagementPrefs.autoComment && typeof adapter.postComment === 'function') {
               try {
                 // Shield 1: Check Per-Account Daily Rate Limit Cap
                 const dailyCommentCount = await countDailyLinkedInActions({
@@ -354,11 +364,7 @@ export async function processPostPublishing(postId) {
                 if (dailyCommentCount >= LINKEDIN_SAFETY_SHIELD.MAX_DAILY_AUTO_COMMENTS) {
                   logger.warn(`[BullMQ Worker] 🛡️ Anti-Spam Safety Shield: Daily auto-comment limit (${LINKEDIN_SAFETY_SHIELD.MAX_DAILY_AUTO_COMMENTS}/day) reached for LinkedIn account ${account?.id || post.userId}. Skipping first comment.`);
                 } else {
-                  let firstCommentText = post.firstComment;
-                  if (!firstCommentText && post.aiPrompt?.includes('FirstComment:')) {
-                    const commentMatch = post.aiPrompt.match(/FirstComment:\s*([\s\S]+?)(?:\s+AutoLike:|$)/i);
-                    firstCommentText = commentMatch ? commentMatch[1].trim() : null;
-                  }
+                  let firstCommentText = engagementPrefs.firstCommentText;
 
                   // Shield 2: AI Contextual Unique Comment (Prevents repetitive spam flagging)
                   if (!firstCommentText) {
@@ -371,9 +377,11 @@ export async function processPostPublishing(postId) {
 
                   if (firstCommentText) {
                     // Shield 3: Randomized Human Jitter Delay (4.5s to 9.5s) to prevent bot pattern detection
+                    const baseDelayMs = engagementPrefs.commentDelaySeconds
+                      ? Math.max(LINKEDIN_SAFETY_SHIELD.COMMENT_MIN_DELAY_MS, engagementPrefs.commentDelaySeconds * 1000)
+                      : LINKEDIN_SAFETY_SHIELD.COMMENT_MIN_DELAY_MS;
                     const humanJitterDelayMs =
-                      Math.floor(Math.random() * LINKEDIN_SAFETY_SHIELD.COMMENT_JITTER_RANGE_MS) +
-                      LINKEDIN_SAFETY_SHIELD.COMMENT_MIN_DELAY_MS;
+                      Math.floor(Math.random() * LINKEDIN_SAFETY_SHIELD.COMMENT_JITTER_RANGE_MS) + baseDelayMs;
                     logger.info(`[BullMQ Worker] 🛡️ Anti-Spam Shield: Scheduling LinkedIn first comment with ${humanJitterDelayMs}ms human jitter delay...`);
 
                     const commentJobPayload = {

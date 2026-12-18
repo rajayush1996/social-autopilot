@@ -6,6 +6,7 @@ import AuthService from '../services/authService.js';
 import UserService from '../services/userService.js';
 import SocialAccountService from '../services/socialAccountService.js';
 import FeatureConfigService from '../services/featureConfigService.js';
+import EngagementService from '../services/engagementService.js';
 import { emitAccountStatusChange } from '../services/socketService.js';
 
 /**
@@ -426,4 +427,23 @@ export const resendVerification = catchAsync(async (req, res) => {
 export const getPublicPlatformStatus = catchAsync(async (req, res) => {
   const statusMatrix = await FeatureConfigService.getPlatformStatusMatrix();
   return successResponse(res, HttpStatus.OK, 'Public platform status retrieved.', { statusMatrix });
+});
+
+/**
+ * Controller: Retrieve persisted Engagement Studio automation rules for current user.
+ */
+export const getEngagementSettings = catchAsync(async (req, res) => {
+  const userId = req.user.id;
+  const settings = await EngagementService.getUserEngagementSettings(userId);
+  return successResponse(res, HttpStatus.OK, 'Engagement settings retrieved.', { settings });
+});
+
+/**
+ * Controller: Persist Engagement Studio automation rules for current user.
+ */
+export const saveEngagementSettings = catchAsync(async (req, res) => {
+  const userId = req.user.id;
+  const payload = req.body?.settings || req.body || {};
+  const settings = await EngagementService.saveUserEngagementSettings(userId, payload);
+  return successResponse(res, HttpStatus.OK, 'Engagement settings saved.', { settings });
 });

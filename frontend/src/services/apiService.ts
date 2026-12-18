@@ -738,6 +738,26 @@ export class ApiService {
   }
 
   /**
+   * Fetch persisted Engagement Studio rules
+   */
+  static async getEngagementSettings(): Promise<Record<string, any> | null> {
+    try {
+      const response = await apiClient.get('/api/auth/engagement-settings');
+      return response.data?.data?.settings || null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Persist Engagement Studio rules to backend database
+   */
+  static async saveEngagementSettings(settings: Record<string, any>): Promise<Record<string, any>> {
+    const response = await apiClient.put('/api/auth/engagement-settings', { settings });
+    return response.data?.data?.settings || settings;
+  }
+
+  /**
    * 👑 Super Admin: Update platform status matrix
    */
   static async updateAdminPlatformStatusMatrix(statusMatrix: Record<string, string>): Promise<Record<string, string>> {

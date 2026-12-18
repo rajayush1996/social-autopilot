@@ -91,14 +91,22 @@ export default function EngagementStudioPage() {
       }
     }
 
-    // 2. Fetch User Role, Admin Feature Access Matrix & Real Connected Accounts
+    // 2. Fetch User Role, Engagement Rules & Real Connected Accounts
     const initData = async () => {
       setLoading(true);
       try {
-        const [meRes, activeAccs] = await Promise.all([
+        const [meRes, activeAccs, serverEngagement] = await Promise.all([
           ApiService.getMe(),
           ApiService.getConnectedAccounts(),
+          ApiService.getEngagementSettings().catch(() => null),
         ]);
+
+        if (serverEngagement && typeof serverEngagement === 'object') {
+          setSettings((prev) => ({ ...prev, ...serverEngagement }));
+          try {
+            localStorage.setItem('engagement_studio_settings', JSON.stringify(serverEngagement));
+          } catch {}
+        }
 
         if (Array.isArray(activeAccs)) {
           setConnectedAccounts(activeAccs);
@@ -126,10 +134,11 @@ export default function EngagementStudioPage() {
     initData();
   }, []);
 
-  const handleSaveSettings = () => {
+  const handleSaveSettings = async () => {
     setIsSaving(true);
     try {
-      localStorage.setItem('engagement_studio_settings', JSON.stringify(settings));
+      const savedSettings = await ApiService.saveEngagementSettings(settings);
+      localStorage.setItem('engagement_studio_settings', JSON.stringify(savedSettings || settings));
       setSavedSuccess(true);
       toast.showToast('Engagement rules saved', 'success');
       setTimeout(() => setSavedSuccess(false), 3000);

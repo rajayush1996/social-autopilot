@@ -17,6 +17,8 @@ import {
   verifyEmail,
   resendVerification,
   getPublicPlatformStatus,
+  getEngagementSettings,
+  saveEngagementSettings,
 } from '../controllers/authController.js';
 import { validate } from '../middlewares/validate.js';
 import { connectAccountSchema } from '../validations/authValidation.js';
@@ -103,6 +105,12 @@ router.get('/me', authenticateJwt, getMe);
  */
 router.patch('/me', authenticateJwt, updateUserProfile);
 router.patch('/profile', authenticateJwt, updateUserProfile);
+
+/**
+ * GET / PUT /api/auth/engagement-settings - Persisted Engagement Studio rules
+ */
+router.get('/engagement-settings', authenticateJwt, getEngagementSettings);
+router.put('/engagement-settings', authenticateJwt, saveEngagementSettings);
 
 /**
  * GET /api/auth/verify-email - User email verification handler
