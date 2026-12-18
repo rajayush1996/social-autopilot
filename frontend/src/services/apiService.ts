@@ -269,6 +269,14 @@ export class ApiService {
   }
 
   /**
+   * Fetch a single post by ID
+   */
+  static async getPostById(postId: string): Promise<Post | null> {
+    const response = await apiClient.get(`${API_ENDPOINTS.POSTS}/${postId}`);
+    return response.data?.data?.post || null;
+  }
+
+  /**
    * Create or schedule a new post
    */
   static async createPost(payload: {
@@ -277,8 +285,14 @@ export class ApiService {
     mediaUrls?: string[];
     mediaType?: 'IMAGE' | 'VIDEO' | null;
     targetPlatforms: PlatformId[];
+    targetAccountIds?: string[];
     scheduledAt?: string | null;
     publishNow: boolean;
+    firstComment?: string;
+    autoLike?: boolean;
+    aiPrompt?: string;
+    aiGenerated?: boolean;
+    tone?: string;
   }): Promise<Post> {
     const response = await apiClient.post(API_ENDPOINTS.POSTS, payload);
     return response.data?.data?.post;
@@ -304,12 +318,8 @@ export class ApiService {
    * Update an existing post (content, media, or status)
    */
   static async updatePost(postId: string, data: any): Promise<any> {
-    try {
-      const response = await apiClient.patch(`/api/posts/${postId}`, data);
-      return response.data?.data?.post || response.data?.data;
-    } catch (err: any) {
-      return data;
-    }
+    const response = await apiClient.patch(`/api/posts/${postId}`, data);
+    return response.data?.data?.post || response.data?.data;
   }
 
   /**
@@ -321,16 +331,11 @@ export class ApiService {
   }
 
   /**
-   * Delete a post from queue
+   * Delete a post from database and queue
    */
   static async deletePost(postId: string): Promise<any> {
-    try {
-      const response = await apiClient.delete(`/api/posts/${postId}`);
-      return response.data?.data;
-    } catch (err: any) {
-      const response = await apiClient.patch(`/api/posts/${postId}/cancel`);
-      return response.data?.data;
-    }
+    const response = await apiClient.delete(`/api/posts/${postId}`);
+    return response.data?.data;
   }
 
   /**

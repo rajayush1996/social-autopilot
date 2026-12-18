@@ -38,6 +38,7 @@ import {
   PLATFORM_REGISTRY,
 } from '@/constants/platforms';
 import { formatDateTime, formatDate } from '@/utils/date';
+import { resolveUploadedMediaType, shouldDeleteInsteadOfCancel } from '@/utils/postHelpers';
 import CarouselSlideDeck, { parseCarouselSlides } from '@/components/CarouselSlideDeck';
 import socketClient from '@/utils/socket';
 import LoadingScreen from '@/components/LoadingScreen';
@@ -182,7 +183,7 @@ export default function PostsPage() {
     try {
       const uploadRes = await ApiService.uploadMedia(file);
       const url = (uploadRes as any)?.fileUrl || (uploadRes as any)?.url;
-      const mediaType = (uploadRes as any)?.mediaType || (uploadRes as any)?.type === 'video' ? 'VIDEO' : 'IMAGE';
+      const mediaType = resolveUploadedMediaType(uploadRes as any);
       if (url) {
         await ApiService.updatePostMedia(postId, [url], mediaType);
         setSelectedPost((prev) => (prev && prev.id === postId ? { ...prev, mediaUrls: [url], mediaType } : prev));
@@ -324,6 +325,23 @@ export default function PostsPage() {
     } catch (err) {
       console.error('Cancellation Error:', err);
       toast.error('Failed to cancel post.');
+    } finally {
+      setCancellingId(null);
+    }
+  };
+
+  const handleDeletePost = async (e: React.MouseEvent, postId: string) => {
+    e.stopPropagation();
+
+    setCancellingId(postId);
+    try {
+      await ApiService.deletePost(postId);
+      toast.success('Post deleted successfully.');
+      setPosts((prev) => prev.filter((p) => p.id !== postId));
+      if (selectedPost?.id === postId) setSelectedPost(null);
+    } catch (err) {
+      console.error('Delete Error:', err);
+      toast.error('Failed to delete post.');
     } finally {
       setCancellingId(null);
     }
@@ -805,12 +823,16 @@ export default function PostsPage() {
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        onClick={(e) => handleCancelSchedule(e, post.id)}
+                        onClick={(e) =>
+                          shouldDeleteInsteadOfCancel(post.status)
+                            ? handleDeletePost(e, post.id)
+                            : handleCancelSchedule(e, post.id)
+                        }
                         disabled={cancellingId === post.id}
                         className="min-h-[36px] flex items-center gap-1 px-3 py-1.5 bg-[var(--bg-input)] hover:bg-rose-500/10 border border-[var(--border-color)] hover:border-rose-500/30 text-[var(--text-secondary)] hover:text-rose-500 rounded-xl text-xs font-bold cursor-pointer disabled:opacity-50"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
-                        <span>{cancellingId === post.id ? '...' : post.status === 'SCHEDULED' ? 'Cancel' : 'Delete'}</span>
+                        <span>{cancellingId === post.id ? '...' : shouldDeleteInsteadOfCancel(post.status) ? 'Delete' : 'Cancel'}</span>
                       </button>
                       <button
                         type="button"
@@ -1228,7 +1250,7 @@ export default function PostsPage() {
                           <Eye className="w-3 h-3 text-[#2563EB]" /> Reach
                         </span>
                         <p className="text-sm font-extrabold text-[var(--text-primary)] mt-0.5">
-                          {(selectedPost as any).views || (selectedPost as any).impressions || '120+'}
+                          {(selectedPost as any).views || (selectedPost as any).impressions || 0}
                         </p>
                       </div>
 
@@ -1237,7 +1259,7 @@ export default function PostsPage() {
                           <ThumbsUp className="w-3 h-3 text-blue-500" /> Likes
                         </span>
                         <p className="text-sm font-extrabold text-[var(--text-primary)] mt-0.5">
-                          {(selectedPost as any).likes || 1}
+                          {(selectedPost as any).likes || 0}
                         </p>
                       </div>
 
@@ -1331,7 +1353,7 @@ export default function PostsPage() {
                               <Sparkles className="w-3 h-3 text-emerald-500" />
                               AI Recommended High-Impact Hook:
                             </span>
-                            <p className="font-medium italic">"{viralityDiagnosis.improvedViralHook}"</p>
+                            <p className="font-medium italic">&ldquo;{viralityDiagnosis.improvedViralHook}&rdquo;</p>
                           </div>
                         )}
                       </div>
@@ -1416,7 +1438,7 @@ export default function PostsPage() {
 
                   <button
                     type="button"
-                    onClick={(e) => handleCancelSchedule(e, selectedPost.id)}
+                    onClick={(e) => handleDeletePost(e, selectedPost.id)}
                     disabled={cancellingId === selectedPost.id}
                     className="flex items-center gap-1.5 px-3 py-2 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-500 rounded-xl text-xs font-bold transition-all cursor-pointer disabled:opacity-50"
                   >
