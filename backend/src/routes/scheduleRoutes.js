@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import multer from 'multer';
 import {
   getDispatcherStatus,
   getUserSchedules,
@@ -9,14 +10,38 @@ import {
   runScheduleNow,
   toggleAdminDispatcher,
   triggerDispatcherCycle,
+  scanScheduleDocuments,
 } from '../controllers/scheduleController.js';
 import { authenticateJwt } from '../middlewares/auth.js';
 import { restrictToAdmin } from '../middlewares/rbac.js';
+import { SCANNER_LIMITS } from '../services/ai/documentScannerService.js';
+import { ApiError } from '../utils/ApiError.js';
 
 const router = Router();
 
+const scannerUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    files: SCANNER_LIMITS.MAX_FILES,
+    fileSize: SCANNER_LIMITS.MAX_FILE_BYTES,
+  },
+});
+
+const handleScannerUploadMiddleware = (req, res, next) => {
+  scannerUpload.array('files', SCANNER_LIMITS.MAX_FILES)(req, res, (err) => {
+    if (!err) return next();
+    if (err instanceof multer.MulterError) {
+      return next(ApiError.badRequest(err.message));
+    }
+    return next(err instanceof ApiError ? err : ApiError.badRequest(err.message));
+  });
+};
+
 // Public / Authenticated status check
 router.get('/status', getDispatcherStatus);
+
+// OmniBrain Multi-Format Document Scanner -> Multi-Phase Journey Planner
+router.post('/scan-documents', authenticateJwt, handleScannerUploadMiddleware, scanScheduleDocuments);
 
 // Support both / and empty path for GET and POST schedules
 router.get('/', authenticateJwt, getUserSchedules);

@@ -2,6 +2,36 @@ import { catchAsync, successResponse } from '../utils/responseHandler.js';
 import { HttpStatus } from '../utils/httpStatus.js';
 import { ApiError } from '../utils/ApiError.js';
 import ScheduleService from '../services/scheduleService.js';
+import DocumentScannerService from '../services/ai/documentScannerService.js';
+import socketManager from '../services/socketService.js';
+
+/**
+ * Controller: Scan multi-format uploaded documents (PDF, DOCX, PPTX, Images, TXT)
+ * and synthesize 3 phase-by-phase journey plan options via OmniBrain.
+ */
+export const scanScheduleDocuments = catchAsync(async (req, res) => {
+  const userId = req.user?.id || null;
+  const files = req.files || [];
+  const prompt = req.body?.prompt || '';
+
+  const result = await DocumentScannerService.scanDocuments({
+    files,
+    prompt,
+    userId,
+    onProgress: (evt) => {
+      if (userId && socketManager?.io) {
+        socketManager.io.to(`user_${userId}`).emit('omnibrain:scan_progress', evt);
+      }
+    },
+  });
+
+  return successResponse(
+    res,
+    HttpStatus.OK,
+    `Scanned ${result.documents.length} document(s) in ${result.timingsMs}ms.`,
+    result
+  );
+});
 
 /**
  * Controller: Get system dispatcher status for user UI (checks admin toggle).

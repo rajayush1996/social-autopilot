@@ -7,6 +7,7 @@ import DocumentScannerService, {
   extractTextFromPptxBuffer,
   scanDocuments,
 } from '../../src/services/ai/documentScannerService.js';
+import { scanScheduleDocuments } from '../../src/controllers/scheduleController.js';
 
 async function buildMockPptxBuffer() {
   const zip = new JSZip();
@@ -121,5 +122,42 @@ describe('OmniBrain Multi-Format DocumentScannerService Unit Tests', () => {
 
   it('exposes conservative upload limits', () => {
     assert.strictEqual(DocumentScannerService.SCANNER_LIMITS.MAX_FILES, 5);
+  });
+
+  it('scanScheduleDocuments controller returns 200 with synthesized journeyOptions payload', async () => {
+    let statusCode = null;
+    let body = null;
+    const req = {
+      user: { id: 'ctrl-test-user' },
+      body: { prompt: 'OmniBrain technical rollout journey' },
+      files: [
+        {
+          originalname: 'rollout-notes.txt',
+          mimetype: 'text/plain',
+          buffer: Buffer.from(
+            'Phase 1 introduces human-sounding LinkedIn drafts with Voice DNA samples and zero template hashtags.'
+          ),
+        },
+      ],
+    };
+    const res = {
+      status(code) {
+        statusCode = code;
+        return this;
+      },
+      json(payload) {
+        body = payload;
+        return this;
+      },
+    };
+
+    await scanScheduleDocuments(req, res, (err) => {
+      if (err) throw err;
+    });
+
+    assert.strictEqual(statusCode, 200);
+    assert.strictEqual(body.success, true);
+    assert.strictEqual(body.data.documents.length, 1);
+    assert.strictEqual(body.data.journeyOptions.length, 3);
   });
 });
