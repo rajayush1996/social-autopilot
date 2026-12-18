@@ -1,9 +1,37 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
 import axios from 'axios';
-import LinkedinService from '../../src/services/social/linkedinService.js';
+import LinkedinService, {
+  buildLinkedInShareContent,
+  deriveLinkedInMediaAltText,
+} from '../../src/services/social/linkedinService.js';
 
 describe('LinkedIn Service Unit Tests', () => {
+  it('should build IMAGE share content with contextual caption alt text and avoid ARTICLE fallback when image upload fails', () => {
+    const failedImageShare = buildLinkedInShareContent({
+      caption: 'Why we rebuilt our queue engine\n\nHere are the numbers.',
+      mediaUrls: ['https://cdn.example.com/chart.png'],
+      mediaType: 'IMAGE',
+      uploadedAssetUrn: null,
+    });
+
+    assert.strictEqual(failedImageShare.shareCategory, 'NONE');
+    assert.strictEqual(failedImageShare.mediaPayload, undefined);
+
+    const nativeImageShare = buildLinkedInShareContent({
+      caption: 'Why we rebuilt our queue engine\n\nHere are the numbers.',
+      mediaUrls: ['https://cdn.example.com/chart.png'],
+      mediaType: 'IMAGE',
+      uploadedAssetUrn: 'urn:li:digitalmediaAsset:abc123',
+    });
+
+    assert.strictEqual(nativeImageShare.shareCategory, 'IMAGE');
+    assert.strictEqual(nativeImageShare.mediaPayload[0].media, 'urn:li:digitalmediaAsset:abc123');
+    assert.strictEqual(nativeImageShare.mediaPayload[0].title.text, 'Why we rebuilt our queue engine');
+    assert.notStrictEqual(nativeImageShare.mediaPayload[0].title.text, 'Post Graphic');
+    assert.strictEqual(deriveLinkedInMediaAltText(''), 'Shared visual');
+  });
+
   it('should publish post in mock/sandbox mode when using mock token', async () => {
     const result = await LinkedinService.publishPost({
       accessToken: 'mock_linkedin_token_789',

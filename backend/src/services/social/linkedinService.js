@@ -3,6 +3,60 @@ import SocialAdapter from './socialAdapter.js';
 import config from '../../config/env.js';
 import logger from '../../utils/logger.js';
 
+export function deriveLinkedInMediaAltText(caption) {
+  const firstLine = String(caption || '')
+    .split('\n')
+    .map((line) => line.trim())
+    .find(Boolean);
+  if (!firstLine) return 'Shared visual';
+  return firstLine.slice(0, 120);
+}
+
+/**
+ * Build LinkedIn UGC ShareContent payload without silently downgrading failed
+ * image uploads into reach-throttled ARTICLE link cards.
+ */
+export function buildLinkedInShareContent({ caption, mediaUrls = [], mediaType, uploadedAssetUrn = null }) {
+  const firstMediaUrl = mediaUrls[0] || '';
+  const isVideo =
+    mediaType === 'VIDEO' ||
+    firstMediaUrl.endsWith('.mp4') ||
+    firstMediaUrl.endsWith('.mov') ||
+    firstMediaUrl.includes('/uploads/videos/');
+
+  if (uploadedAssetUrn) {
+    const altText = deriveLinkedInMediaAltText(caption);
+    return {
+      shareCategory: 'IMAGE',
+      mediaPayload: [
+        {
+          status: 'READY',
+          description: { text: altText },
+          media: uploadedAssetUrn,
+          title: { text: altText },
+        },
+      ],
+    };
+  }
+
+  if (firstMediaUrl && isVideo) {
+    return {
+      shareCategory: 'VIDEO',
+      mediaPayload: [
+        {
+          status: 'READY',
+          originalUrl: firstMediaUrl,
+        },
+      ],
+    };
+  }
+
+  return {
+    shareCategory: 'NONE',
+    mediaPayload: undefined,
+  };
+}
+
 /**
  * LinkedinAdapter
  * Strategy implementation of SocialAdapter for LinkedIn REST API.
@@ -35,30 +89,17 @@ export class LinkedinAdapter extends SocialAdapter {
             authorUrn,
             imageUrl: firstMediaUrl,
           });
+          if (!uploadedAssetUrn) {
+            logger.warn('[LinkedinAdapter] Native image upload failed; publishing as clean text post (NONE) instead of link-throttled ARTICLE card.');
+          }
         }
 
-        let shareCategory = 'NONE';
-        let mediaPayload;
-
-        if (uploadedAssetUrn) {
-          shareCategory = 'IMAGE';
-          mediaPayload = [
-            {
-              status: 'READY',
-              description: { text: 'Post Graphic' },
-              media: uploadedAssetUrn,
-              title: { text: 'Post Graphic' },
-            },
-          ];
-        } else if (firstMediaUrl) {
-          shareCategory = isVideo ? 'VIDEO' : 'ARTICLE';
-          mediaPayload = [
-            {
-              status: 'READY',
-              originalUrl: firstMediaUrl,
-            },
-          ];
-        }
+        const { shareCategory, mediaPayload } = buildLinkedInShareContent({
+          caption,
+          mediaUrls,
+          mediaType,
+          uploadedAssetUrn,
+        });
 
         const postBody = {
           author: authorUrn,
@@ -207,7 +248,7 @@ export class LinkedinAdapter extends SocialAdapter {
       logger.info(`[LinkedinAdapter] ✅ Successfully registered & uploaded native image asset: ${assetUrn}`);
       return assetUrn;
     } catch (err) {
-      logger.warn(`[LinkedinAdapter] Direct digital image upload warning: ${err.message}. Falling back to Article URL format.`);
+      logger.warn(`[LinkedinAdapter] Direct digital image upload failed: ${err.message}. Skipping media attachment to preserve feed reach.`);
       return null;
     }
   }
