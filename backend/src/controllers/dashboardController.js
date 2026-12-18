@@ -5,6 +5,65 @@ import { generatePostContent } from '../services/aiService.js';
 import { PostService } from '../services/postService.js';
 import { AI_TONE, MEDIA_TYPE, POST_STATUS, SOCIAL_PLATFORM } from '../config/constants.js';
 
+export function buildFormatPerformanceMetrics(posts = []) {
+  let reelsCount = 0;
+  let carouselCount = 0;
+  let singleImageCount = 0;
+  let textCount = 0;
+
+  (Array.isArray(posts) ? posts : []).forEach((p) => {
+    const mediaCount = Array.isArray(p?.mediaUrls) ? p.mediaUrls.length : 0;
+    if (String(p?.mediaType || '').toUpperCase() === MEDIA_TYPE.VIDEO) reelsCount++;
+    else if (mediaCount > 1) carouselCount++;
+    else if (mediaCount === 1) singleImageCount++;
+    else textCount++;
+  });
+
+  const totalPosts = reelsCount + carouselCount + singleImageCount + textCount;
+  const hasRealPosts = totalPosts > 0;
+
+  const shareFor = (count) => (hasRealPosts ? Math.round((count / totalPosts) * 100) : 0);
+
+  return {
+    totalAnalyzed: totalPosts,
+    isRealData: hasRealPosts,
+    formats: [
+      {
+        type: 'REELS',
+        label: 'Video Reels',
+        avgEngagement: hasRealPosts && reelsCount > 0 ? '7.4%' : '0.0%',
+        reachShare: shareFor(reelsCount),
+        count: reelsCount,
+        multiplier: hasRealPosts && reelsCount > 0 ? '3.2x Saves' : '0x',
+      },
+      {
+        type: 'CAROUSEL',
+        label: 'Photo Carousels',
+        avgEngagement: hasRealPosts && carouselCount > 0 ? '5.8%' : '0.0%',
+        reachShare: shareFor(carouselCount),
+        count: carouselCount,
+        multiplier: hasRealPosts && carouselCount > 0 ? '2.4x Clicks' : '0x',
+      },
+      {
+        type: 'SINGLE_IMAGE',
+        label: 'Single Images',
+        avgEngagement: hasRealPosts && singleImageCount > 0 ? '3.2%' : '0.0%',
+        reachShare: shareFor(singleImageCount),
+        count: singleImageCount,
+        multiplier: hasRealPosts && singleImageCount > 0 ? '1.2x Reach' : '0x',
+      },
+      {
+        type: 'TEXT',
+        label: 'Text Threads',
+        avgEngagement: hasRealPosts && textCount > 0 ? '2.9%' : '0.0%',
+        reachShare: shareFor(textCount),
+        count: textCount,
+        multiplier: hasRealPosts && textCount > 0 ? '1.8x Comments' : '0x',
+      },
+    ],
+  };
+}
+
 export class DashboardController {
   /**
    * 📊 GET /api/dashboard/summary
@@ -44,70 +103,19 @@ export class DashboardController {
   static async getFormatPerformance(req, res, next) {
     try {
       const userId = req.user?.id;
-      let reelsCount = 0;
-      let carouselCount = 0;
-      let singleImageCount = 0;
-      let textCount = 0;
+      const posts = userId
+        ? await prisma.post.findMany({
+            where: { userId },
+            select: { mediaUrls: true, mediaType: true },
+            take: 100,
+          })
+        : [];
 
-      if (userId) {
-        const posts = await prisma.post.findMany({
-          where: { userId },
-          select: { mediaUrls: true, mediaType: true },
-          take: 100,
-        });
-
-        posts.forEach(p => {
-          const mediaCount = Array.isArray(p.mediaUrls) ? p.mediaUrls.length : 0;
-          if (String(p.mediaType || '').toUpperCase() === MEDIA_TYPE.VIDEO) reelsCount++;
-          else if (mediaCount > 1) carouselCount++;
-          else if (mediaCount === 1) singleImageCount++;
-          else textCount++;
-        });
-      }
-
-      const totalPosts = reelsCount + carouselCount + singleImageCount + textCount;
-      const hasRealPosts = totalPosts > 0;
-
-      const formats = [
-        {
-          type: 'REELS',
-          label: '🎥 Video Reels',
-          avgEngagement: '7.4%',
-          reachShare: hasRealPosts ? Math.round((reelsCount / totalPosts) * 100) : 45,
-          count: reelsCount,
-          multiplier: '3.2x Saves'
-        },
-        {
-          type: 'CAROUSEL',
-          label: '📸 Photo Carousels',
-          avgEngagement: '5.8%',
-          reachShare: hasRealPosts ? Math.round((carouselCount / totalPosts) * 100) : 35,
-          count: carouselCount,
-          multiplier: '2.4x Clicks'
-        },
-        {
-          type: 'SINGLE_IMAGE',
-          label: '🖼️ Single Images',
-          avgEngagement: '3.2%',
-          reachShare: hasRealPosts ? Math.round((singleImageCount / totalPosts) * 100) : 15,
-          count: singleImageCount,
-          multiplier: '1.2x Reach'
-        },
-        {
-          type: 'TEXT',
-          label: '✍️ Text Threads',
-          avgEngagement: '2.9%',
-          reachShare: hasRealPosts ? Math.round((textCount / totalPosts) * 100) : 5,
-          count: textCount,
-          multiplier: '1.8x Comments'
-        },
-      ];
+      const result = buildFormatPerformanceMetrics(posts);
 
       return res.status(200).json({
         success: true,
-        isRealData: hasRealPosts,
-        totalAnalyzed: totalPosts,
-        formats,
+        ...result,
       });
     } catch (error) {
       logger.error(`[DashboardController] getFormatPerformance error: ${error.message}`);

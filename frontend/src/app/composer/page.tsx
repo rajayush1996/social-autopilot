@@ -70,6 +70,7 @@ import {
   getNextPeakScheduleValue,
   extractRepurposeDraftData,
 } from '@/utils/composerHelpers';
+import { resolveEngagementSubmitPrefs } from '@/utils/profileAndEngagementHelpers';
 import accountEvents from '@/utils/accountEvents';
 import socketClient from '@/utils/socket';
 import { STORAGE_KEYS } from '@/config/constants';
@@ -891,16 +892,8 @@ export default function ComposerPage() {
 
     setSubmitting(true);
     try {
-      let autoLikePref = true;
-      try {
-        const savedEng = localStorage.getItem('engagement_studio_settings');
-        if (savedEng) {
-          const parsed = JSON.parse(savedEng);
-          if (parsed.LINKEDIN && parsed.LINKEDIN.autoLike !== undefined) {
-            autoLikePref = Boolean(parsed.LINKEDIN.autoLike);
-          }
-        }
-      } catch (e) {}
+      const savedEng = typeof window !== 'undefined' ? localStorage.getItem('engagement_studio_settings') : null;
+      const engPrefs = resolveEngagementSubmitPrefs(savedEng, firstComment);
 
       const payload = {
         content: JSON.stringify(platformDraftMap),
@@ -910,8 +903,8 @@ export default function ComposerPage() {
         targetAccountIds: selectedAccountIds,
         scheduledAt: publishMode === 'SCHEDULE' ? new Date(scheduledDate).toISOString() : null,
         publishNow: publishMode === 'NOW',
-        firstComment: firstComment.trim() || undefined,
-        autoLike: autoLikePref,
+        firstComment: engPrefs.firstComment,
+        autoLike: engPrefs.autoLike,
       };
 
       await ApiService.createPost(payload);

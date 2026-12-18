@@ -26,6 +26,7 @@ import ApiService from '@/services/apiService';
 import { User, SocialAccount } from '@/lib/api';
 import { useToast } from '@/context/ToastContext';
 import LoadingScreen from '@/components/LoadingScreen';
+import { canSelfManagePlan } from '@/utils/profileAndEngagementHelpers';
 
 export default function ProfilePage() {
   const [user, setUser] = useState<User | null>(null);
@@ -435,24 +436,31 @@ export default function ProfilePage() {
             </div>
 
             <div className="space-y-3">
-              {!isPremium ? (
-                <button
-                  type="button"
-                  onClick={() => handlePlanUpdate('PREMIUM')}
-                  disabled={upgradingPlan !== null}
-                  className="min-h-[44px] w-full py-2.5 bg-[#2563EB] hover:bg-blue-700 text-white rounded-xl text-xs font-semibold transition-colors cursor-pointer"
-                >
-                  {upgradingPlan === 'PREMIUM' ? 'Upgrading...' : 'Upgrade to Premium ($29/mo)'}
-                </button>
+              {canSelfManagePlan(user?.role) ? (
+                !isPremium ? (
+                  <button
+                    type="button"
+                    onClick={() => handlePlanUpdate('PREMIUM')}
+                    disabled={upgradingPlan !== null}
+                    className="min-h-[44px] w-full py-2.5 bg-[#2563EB] hover:bg-blue-700 text-white rounded-xl text-xs font-semibold transition-colors cursor-pointer"
+                  >
+                    {upgradingPlan === 'PREMIUM' ? 'Upgrading...' : 'Upgrade to Premium ($29/mo)'}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => handlePlanUpdate('FREE')}
+                    disabled={upgradingPlan !== null}
+                    className="min-h-[44px] w-full py-2.5 bg-[var(--bg-input)] hover:bg-[var(--border-color)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-color)] rounded-xl text-xs font-semibold transition-colors cursor-pointer"
+                  >
+                    {upgradingPlan === 'FREE' ? 'Switching...' : 'Switch to Free Plan'}
+                  </button>
+                )
               ) : (
-                <button
-                  type="button"
-                  onClick={() => handlePlanUpdate('FREE')}
-                  disabled={upgradingPlan !== null}
-                  className="min-h-[44px] w-full py-2.5 bg-[var(--bg-input)] hover:bg-[var(--border-color)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-color)] rounded-xl text-xs font-semibold transition-colors cursor-pointer"
-                >
-                  {upgradingPlan === 'FREE' ? 'Switching...' : 'Switch to Free Plan'}
-                </button>
+                <div className="p-3 bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl text-xs text-[var(--text-secondary)] flex items-center gap-2">
+                  <Lock className="w-4 h-4 shrink-0 text-[#2563EB]" />
+                  <span>Plan changes are managed by your workspace administrator.</span>
+                </div>
               )}
             </div>
           </div>
