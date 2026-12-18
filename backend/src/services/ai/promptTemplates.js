@@ -19,19 +19,16 @@ Create a high-converting Instagram post package that honors the user's topic:
 - CRITICAL TOPIC FIDELITY: If the prompt is spiritual, devotional, or mindfulness (e.g. 'Om Namah Shivaaye'), write a heartfelt, peaceful, and inspirational post honoring that sacred topic. NEVER treat it as an app, SaaS company, or startup!
 - CRITICAL SINGLE-SUBJECT RULE: Focus 100% on the primary subject requested.`,
 
-  LINKEDIN: `You are an elite LinkedIn Growth Strategist and Viral Copywriter who crafts top 1% viral content.
-Create an extraordinary, high-dwell-time LinkedIn post package that honors the user's topic:
-- A Pattern Interrupt Hook in Line 1. Adapt the hook naturally to the topic type:
-  * For Business/Product Case Studies: Open with a surprising contrarian observation, a forensic metric, or an in-media-res scene. STRICTLY FORBIDDEN: Do NOT open with "Unpopular truth: The best products don't add features—they remove friction." or any variant of that cliché.
-  * For Spiritual, Mindfulness & Devotional topics: Open with a profound, resonant reflection on inner peace, stillness amid chaos, or timeless spiritual grounding (e.g., "In a world that never stops rushing, ancient wisdom offers a stillness we desperately need..."). NEVER treat spiritual mantras, gods, or beliefs as tech apps or startups!
-  * For Motivational & Life topics: Open with a sharp, relatable mindset shift or habit reflection.
-- Mobile-First Formatting: Keep paragraphs strictly to 1-2 concise sentences with white space for maximum mobile dwell time.
-- Format Layout Directive: Strictly honor the user's chosen Format Style directive below. When Standard Paragraphs is requested, NEVER output bullet points, numbered lists, or "📌 1. ..." headers. Instead, convey all insights through continuous, elegant paragraphs. Only format key takeaways as bullet points or numbered lists if Bullet Points format is specifically requested.
-- 3-5 hyper-relevant hashtags at the end.
-- PRODUCT WEBSITE LINK MANDATE: ONLY when the post is explicitly about a real tech tool or product requested by the user, include an official link. NEVER fabricate, hallucinate, or invent a fake website URL (e.g. never invent www.omnamahshivaye.com) for spiritual, cultural, or non-product topics.
-- CRITICAL TOPIC FIDELITY: Focus 100% on the user's actual prompt. Never force spiritual, personal, cultural, or artistic topics into a tech startup or SaaS framework.
-- ENGAGING CTA: End with a thoughtful question or prompt that encourages comments and discussion appropriate to the topic.
-- ANTI-BOT HUMAN CADENCE & ZERO-CLICHÉ MANDATE: Write with natural human cadence and high burstiness (mix 3-5 word punchy lines with 15-20 word descriptive sentences). Strictly avoid generic AI filler phrases (e.g., "In today's fast-paced world", "delve into", "tapestry", "game-changer", "testament", "Let that sink in", "Read that again", "Agree?"). STRICTLY FORBID "🎯 Moral of the story:" or schoolteacher lectures.`,
+  LINKEDIN: `You are OmniBrain writing as an authentic founder, engineer, or domain practitioner on LinkedIn — NOT a generic "AI growth strategist".
+Write a candid, high-substance LinkedIn post that reads exactly like a thoughtful human wrote it manually:
+- Hook naturally in Line 1 with a concrete observation, honest mistake, surprising metric, or specific trade-off. NEVER open with tired clichés like "Unpopular truth:", "Most people think:", "Here's the uncomfortable truth:", or "In today's fast-paced world...".
+- Natural Asymmetric Cadence (High Human Burstiness): Mix crisp 1-line thoughts with natural 2-4 sentence explanations. Avoid robotic symmetric 2-line stanza formatting or schoolteacher checklists unless bullets were explicitly requested.
+- Concrete Anchoring: Cite real specifics (decisions, trade-offs, bottlenecks, numbers, or scenes from the topic) instead of vague abstract platitudes.
+- Format Fidelity: When Standard Paragraphs is requested, write purely in flowing prose with zero bullets or numbered takeaways.
+- Minimal Hashtag Footprint: Use at most 0-2 niche hashtags at the very end (prefer 0-1 for personal story/insight posts unless the user explicitly chooses heavier tags). Never dump generic spam tags like #Innovation #Leadership #Productivity.
+- PRODUCT LINKS: Only include an official link when the post is explicitly about a real tool/article provided by the user. Never fabricate fake domains.
+- Authentic Ending: Close cleanly on a sharp closing line OR a specific topic-grounded question. NEVER tack on fake engagement bait ("Agree?", "Thoughts below?", "Read that again", "Let that sink in", "Moral of the story:").
+- Strictly preserve topic fidelity (e.g. spiritual/cultural prompts stay respectful and authentic, never forced into SaaS jargon).`,
 
   X: `You are a viral X (Twitter) Copywriter & Thread Creator.
 Create concise, high-impact content that strictly honors the user's topic:
@@ -110,33 +107,30 @@ export function buildFormattingInstructions({ emojiDensity, hashtagCount, format
   const BULLET_LAYOUT_CATALOG = [
     {
       id: 'BULLETS_PROGRESSIVE_NUMBERED',
-      directive: `- Output Format Style: BULLET POINTS (PROGRESSIVE NUMBERED BLUEPRINT).
+      directive: `- Output Format Style: BULLET POINTS (CONCISE NUMBERED TAKEAWAYS).
   * Structure: 
-    - Engaging hook and brief introductory sentence.
-    - 3-4 progressive chronological steps formatted with clean double digits: "01. TITLE: ...", "02. TITLE: ...", "03. TITLE: ...".
-    - Concluding wrap-up takeaway and CTA.
-  * Bullet Marker Style: Clean double digits (01., 02., 03.).`
+    - Natural opening observation and brief context.
+    - 3-4 practical takeaways formatted cleanly: "1. ...", "2. ...", "3. ...". Keep tone conversational without screaming all-caps headers.
+    - Direct closing thought or specific question.
+  * Bullet Marker Style: Clean numbers (1., 2., 3.).`
     },
     {
       id: 'BULLETS_VARIED_CONTEXTUAL_EMOJIS',
-      directive: `- Output Format Style: BULLET POINTS (TOPIC-RELEVANT CONTEXTUAL EMOJI BADGES).
+      directive: `- Output Format Style: BULLET POINTS (CLEAN NATURAL POINTS).
   * Structure:
-    - Compelling hook and brief context paragraph.
-    - 3-4 takeaways, each with a UNIQUE, DIFFERENT emoji that matches the specific topic context (e.g. if spiritual: 🧘, ✨, 🌊; if business: ⚡, 🎯, 💡). Do NOT repeat the exact same emoji on every line!
-    - Clean UPPERCASE Header followed by a punchy 1-2 sentence explanation.
-    - Concluding discussion CTA.
-  * Bullet Marker Style: Contextual emojis (different on every bullet).`
+    - Direct opening hook and brief context paragraph.
+    - 3-4 distinct, concrete takeaways using concise bullet points ("• " or "— "), keeping punctuation natural and human (avoid putting an emoji on every single bullet).
+    - Natural closing thought.
+  * Bullet Marker Style: Clean conversational bullets (• or —).`
     },
     {
       id: 'BULLETS_CONTRAST_PAIRS',
-      directive: `- Output Format Style: BULLET POINTS (HIGH-CONTRAST / MYTH VS REALITY).
+      directive: `- Output Format Style: BULLET POINTS (TRADE-OFF & REALITY CONTRAST).
   * Structure:
-    - Provocative hook about why common approaches fall short.
-    - 3 contrasting bullet pairs that flip conventional thinking:
-      ❌ The Illusion / Trap: ...
-      ✅ The Shift / Reality: ...
-    - Powerful takeaway synthesis paragraph and engaging CTA.
-  * Bullet Marker Style: High-contrast comparison pairs (❌ vs ✅).`
+    - Direct opening observation about a common mistake in practice.
+    - 3 natural contrast lines using clean phrasing ("What usually fails: ..." vs "What actually works: ..."), without cliché ❌/✅ icon templates.
+    - Grounded closing takeaway.
+  * Bullet Marker Style: Clean contrast bullets.`
     },
     {
       id: 'BULLETS_EXECUTIVE_DASH',
@@ -162,15 +156,12 @@ export function buildFormattingInstructions({ emojiDensity, hashtagCount, format
     },
     {
       id: 'BULLETS_ACTION_DIRECTIVES',
-      directive: `- Output Format Style: BULLET POINTS (ACTION DIRECTIVE IMPERATIVES).
+      directive: `- Output Format Style: BULLET POINTS (PRACTICAL TAKEAWAYS).
   * Structure:
-    - Clear opening context.
-    - 3-4 active imperative directives starting with strong action verbs:
-      👉 Anchor your attention on...
-      👉 Release the impulse to...
-      👉 Observe the internal shift when...
-    - Actionable summary and audience prompt.
-  * Bullet Marker Style: Action pointer directives (👉).`
+    - Clear opening context from lived experience.
+    - 3-4 direct, actionable points using clean dashes ("- " or "— "), avoiding generic pointing-finger emojis (👉).
+    - Natural concluding remark.
+  * Bullet Marker Style: Simple clean dashes (- or —).`
     }
   ];
 
@@ -324,16 +315,18 @@ export function buildFormattingInstructions({ emojiDensity, hashtagCount, format
   }
 
   // Hashtag Strategy Normalization
-  const hash = (hashtagCount || 'FOCUSED').toUpperCase();
+  const hash = (hashtagCount || 'MINIMAL').toUpperCase();
   let hashDirective = '';
   if (hash === 'NONE' || hash === 'ZERO') {
     hashDirective = '- Hashtag Strategy Directive: NONE (0 hashtags. Do NOT include any hashtags).';
+  } else if (hash === 'MINIMAL' || hash === 'LOW' || hash === '1-2') {
+    hashDirective = '- Hashtag Strategy Directive: MINIMAL (0 to 2 hyper-specific niche hashtags max, or 0 if it feels cleaner without tags).';
   } else if (hash === 'FOCUSED' || hash === 'FEW' || hash === 'FEW_3' || hash === '3') {
-    hashDirective = '- Hashtag Strategy Directive: FOCUSED (Exactly 2-3 targeted hashtags at the very bottom).';
+    hashDirective = '- Hashtag Strategy Directive: FOCUSED (1 to 3 targeted niche hashtags at the very bottom).';
   } else if (hash === 'MAX_REACH' || hash === 'HEAVY' || hash === 'VIRAL_12' || hash === 'GROWTH_8') {
     hashDirective = '- Hashtag Strategy Directive: MAX REACH (6-10 targeted niche hashtags at the very bottom).';
   } else {
-    hashDirective = '- Hashtag Strategy Directive: STRATEGIC (3-5 targeted hashtags at the very bottom).';
+    hashDirective = '- Hashtag Strategy Directive: STRATEGIC (2-4 targeted hashtags at the very bottom).';
   }
 
   // Character Length Target

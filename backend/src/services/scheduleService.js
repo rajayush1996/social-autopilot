@@ -26,6 +26,32 @@ export function buildPendingSchedulePostWhere({ userId, scheduleName, targetSche
   };
 }
 
+/**
+ * Build schedule-aware diversity constraints without forcing third-party SaaS
+ * brands (Canva, Figma, Stripe) when the user's schedule focuses on their own topic.
+ */
+export function buildScheduleDiversityPrompt({ context = '', allExcludedBrands = [], recentHooks = [] }) {
+  const isCaseStudyContext = /case study|teardown|company breakdown|startup story|brand story|competitor breakdown/i.test(context);
+  const hookList = recentHooks.filter(Boolean).slice(0, 6);
+
+  if (isCaseStudyContext) {
+    return allExcludedBrands.length
+      ? `STRICT ANTI-REPETITION MANDATE:\n1. ALREADY COVERED COMPANIES/PRODUCTS (DO NOT REPEAT): ${allExcludedBrands.join(', ')}\n2. Pick a DIFFERENT real-world company or angle matching the user's topic.${hookList.length ? `\n3. AVOID REUSING OPENERS: ${hookList.join(' | ')}` : ''}`
+      : 'DIVERSITY MANDATE: Pick a fresh company or product breakdown angle tailored to the user context.';
+  }
+
+  const lines = [
+    `OMNIBRAIN CONTEXT GROUNDING: Stay strictly grounded in the user's topic and voice ("${String(context).slice(0, 200)}"). Do NOT hijack this post into an unrelated Canva/Figma/Stripe SaaS teardown.`,
+  ];
+  if (allExcludedBrands.length) {
+    lines.push(`Previously overused entities/terms to avoid repeating: ${allExcludedBrands.join(', ')}.`);
+  }
+  if (hookList.length) {
+    lines.push(`Recent opening lines to avoid mirroring: ${hookList.map((h) => `"${h}"`).join(' | ')}`);
+  }
+  return lines.join('\n');
+}
+
 export class ScheduleService {
   /**
    * Check if Scheduling Dispatcher feature is enabled by Admin globally.
@@ -250,20 +276,22 @@ export class ScheduleService {
     const memoryContract = await CampaignMemoryService.getCampaignMemory(schedule.id, schedule.name);
     const memoryExcludedBrands = memoryContract?.aiExclusionRules?.doNotRepeatBrands || [];
 
-    // Merge unique excluded brands
+    // Merge unique excluded brands & extract recent opening hooks
     const allExcludedBrands = Array.from(new Set([...dbExcludedBrands, ...memoryExcludedBrands]));
+    const recentHooks = recentPosts
+      .map((p) => String(p.content || '').split('\n')[0]?.trim().slice(0, 90))
+      .filter(Boolean);
 
-    const memorySummaryStr = allExcludedBrands.length
-      ? `STRICT ANTI-REPETITION MANDATE:
-1. ALREADY COVERED COMPANIES/PRODUCTS (STRICTLY DO NOT WRITE ABOUT OR MENTION ANY OF THESE): ${allExcludedBrands.join(', ')}
-2. You MUST pick a completely DIFFERENT, NEW, innovative real-world company or product (e.g. Canva, Figma, Stripe, Supabase, Linear, Retool, Midjourney, Duolingo, Airtable, Webflow, Vercel, Shopify, Calendly, Grammarly, GitHub, Miro, Postman, Brex, Ramp, ElevenLabs, Runway, Perplexity, ClickUp, Discord, Airbnb, Spotify, etc.).
-3. Vary the opening hook and industry category (e.g. FinTech, DevTools, Design, AI, E-Commerce, EdTech).`
-      : `DIVERSITY MANDATE: Pick a fresh, innovative real-world product or company from diverse categories (e.g. DevTools, FinTech, Design, AI, SaaS).`;
+    const memorySummaryStr = buildScheduleDiversityPrompt({
+      context,
+      allExcludedBrands,
+      recentHooks,
+    });
 
-    // 3. Generate AI content with anti-repetition memory contract (single-pass including visualMeta if image requested)
+    // 3. Generate AI content with OmniBrain anti-repetition memory contract
     const isImageRequested = schedule.includeImage || schedule.imageMode === 'AI_FLUX';
     const aiResult = await generatePostContent({
-      prompt: `Schedule: "${schedule.name}". Context: "${context}". Write a compelling, unique social media post.`,
+      prompt: context,
       platform: schedule.targetPlatforms[0] || 'GENERAL',
       tone: schedule.tone || 'ENGAGING',
       brandContext: context,

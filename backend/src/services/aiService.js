@@ -24,6 +24,111 @@ import {
 } from './ai/vectorMemoryService.js';
 import { extractBrandAndVisualIntentWithAI } from '../utils/brandExtractor.js';
 
+export const OMNIBRAIN_ENGINE_NAME = 'OmniBrain';
+
+export const AI_CLICHE_PATTERNS = [
+  /moral of the story/i,
+  /key takeaway/i,
+  /unpopular truth/i,
+  /here'?s the uncomfortable truth/i,
+  /most people think/i,
+  /\bdelve\b/i,
+  /\btestament\b/i,
+  /\btapestry\b/i,
+  /\bgame[- ]changer\b/i,
+  /\blet that sink in\b/i,
+  /\bread that again\b/i,
+  /\bin today'?s fast-paced/i,
+  /\bfast-paced digital\b/i,
+  /\bunlock the power\b/i,
+  /\belevate your\b/i,
+  /\bagree\?\s*$/im,
+];
+
+/**
+ * Resolve natural defaults per platform so automated LinkedIn posts avoid
+ * bot-like multi-emoji / 5-hashtag footprints unless explicitly requested.
+ */
+export function resolveNaturalPlatformDefaults({ platform = 'GENERAL', emojiDensity, hashtagCount } = {}) {
+  const upperPlatform = String(platform || 'GENERAL').toUpperCase();
+  const isLinkedin = upperPlatform === 'LINKEDIN' || upperPlatform === 'LINKEDIN_COMMUNITY';
+
+  const resolvedEmoji = emojiDensity || (isLinkedin ? 'MINIMAL' : 'MEDIUM');
+  const resolvedHashtags = hashtagCount || (isLinkedin ? 'MINIMAL' : upperPlatform === 'X' ? 'MINIMAL' : 'MODERATE');
+
+  return {
+    emojiDensity: resolvedEmoji,
+    hashtagCount: resolvedHashtags,
+  };
+}
+
+/**
+ * Audit a draft for AI clichés, format violations, length targets, and emoji/hashtag bloat.
+ */
+export function auditAiSlopSignals(
+  text,
+  { emojiDensity = 'MINIMAL', hashtagCount = 'MINIMAL', contentLength = 'BALANCED', isParagraphs = true, platform = 'GENERAL' } = {}
+) {
+  const draft = String(text || '');
+  const directives = [];
+  const matchedClichés = [];
+
+  if (isParagraphs && (/[•\*\-]\s+|📌|\d+\.\s+[A-Z]/.test(draft))) {
+    directives.push(
+      'FORMAT VIOLATION: The user selected STANDARD PARAGRAPHS. Strip all bullet markers (•, -, *), numbered takeaways, and pins (📌 1.). Weave all insights into flowing prose paragraphs separated by clean blank lines.'
+    );
+  }
+
+  const wordCount = draft.split(/\s+/).filter(Boolean).length;
+  const upperLen = (contentLength || 'BALANCED').toUpperCase();
+  if (upperLen === 'CONCISE' || upperLen === 'SHORT') {
+    if (wordCount > 75) {
+      directives.push(`LENGTH MANDATE: Current draft is ${wordCount} words. Trim down to 40-70 words maximum. Be punchy, direct, and high-signal.`);
+    }
+  } else if (upperLen === 'LONG_FORM' || upperLen === 'DETAILED') {
+    if (wordCount < 160) {
+      directives.push(`LENGTH MANDATE: Current draft is ${wordCount} words. Expand with deeper context, practical mechanics, or real-world example to 250-450 words.`);
+    }
+  }
+
+  for (const pattern of AI_CLICHE_PATTERNS) {
+    const match = draft.match(pattern);
+    if (match) matchedClichés.push(match[0]);
+  }
+  if (matchedClichés.length > 0) {
+    directives.push(
+      `ANTI-CLICHÉ MANDATE: Remove recognizable AI phrases (${matchedClichés.join(', ')}). Rewrite directly like a candid human practitioner without schoolteacher preachiness or fake engagement bait.`
+    );
+  }
+
+  const upperEmoji = (emojiDensity || 'BALANCED').toUpperCase();
+  const emojiCount = (draft.match(/[\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}]/gu) || []).length;
+  if (upperEmoji === 'NONE' || upperEmoji === 'ZERO') {
+    if (emojiCount > 0) directives.push('EMOJI MANDATE: The user selected ZERO emojis. Remove all emojis from the text.');
+  } else if (upperEmoji === 'MINIMAL' || upperEmoji === 'LOW') {
+    const maxAllowed = String(platform || '').toUpperCase().startsWith('LINKEDIN') ? 1 : 2;
+    if (emojiCount > maxAllowed) {
+      directives.push(`EMOJI MANDATE: Keep emojis restrained (${maxAllowed} subtle emoji max for natural human tone). Remove decorative emojis.`);
+    }
+  }
+
+  const hashtagMatches = draft.match(/(^|\s)#[\w-]+/g) || [];
+  const upperHash = (hashtagCount || 'MINIMAL').toUpperCase();
+  if ((upperHash === 'NONE' || upperHash === 'ZERO') && hashtagMatches.length > 0) {
+    directives.push('HASHTAG MANDATE: Remove all hashtags.');
+  } else if ((upperHash === 'MINIMAL' || upperHash === 'LOW' || upperHash === '1-2') && hashtagMatches.length > 2) {
+    directives.push(`HASHTAG MANDATE: Current draft has ${hashtagMatches.length} hashtags. Trim to 0-2 hyper-specific tags max.`);
+  }
+
+  return {
+    directives,
+    isAiSloppy: directives.length > 0,
+    matchedClichés,
+    emojiCount,
+    hashtagCountFound: hashtagMatches.length,
+  };
+}
+
 /**
  * Resolve an article URL into prompt context. Never throws: a failed fetch returns
  * an `{ url, error }` marker so the caller can degrade honestly instead of letting
@@ -141,8 +246,8 @@ export async function generatePostContent({
   topic, 
   contentSummary,
   brandContext,
-  emojiDensity = 'MEDIUM',
-  hashtagCount = 'MODERATE',
+  emojiDensity,
+  hashtagCount,
   formatStyle = 'SINGLE',
   contentLength = 'BALANCED',
   articleUrl,
@@ -151,6 +256,11 @@ export async function generatePostContent({
   includeImage = false,
   userId = null,
 }) {
+  const { emojiDensity: resolvedEmojiDensity, hashtagCount: resolvedHashtagCount } = resolveNaturalPlatformDefaults({
+    platform,
+    emojiDensity,
+    hashtagCount,
+  });
   const openai = getOpenAIClient();
   const inputTopic = prompt || topic;
 
@@ -173,17 +283,18 @@ export async function generatePostContent({
   const fallbackTopic = cleanTopic || resolvedArticle?.title || articleUrl;
 
   if (!openai) {
-    logger.warn('⚠️ OPENAI_API_KEY not configured. Using intelligent template generator.');
+    logger.warn(`[${OMNIBRAIN_ENGINE_NAME}] ⚠️ OPENAI_API_KEY not configured. Using intelligent template generator.`);
     return {
       ...generateMockPostContent({
         prompt: fallbackTopic,
         platform,
         tone,
-        emojiDensity,
-        hashtagCount,
+        emojiDensity: resolvedEmojiDensity,
+        hashtagCount: resolvedHashtagCount,
         formatStyle,
         model: 'mock-template-engine',
       }),
+      engine: OMNIBRAIN_ENGINE_NAME,
       ...(articleUrl && { sourceUrl: resolvedArticle?.finalUrl || articleUrl }),
       ...(resolvedArticle?.error && { articleWarning: resolvedArticle.error }),
     };
@@ -249,11 +360,17 @@ export async function generatePostContent({
     // Inject Structural Archetype & Dynamic Hook Directives
     systemPrompt += `\n\n[EXECUTION ARCHETYPE & HOOK DIRECTIVE]\n${archetype.directive}\n- HOOK STRATEGY: ${hookStyle.name} -> ${hookStyle.instruction}`;
 
-    systemPrompt += buildFormattingInstructions({ emojiDensity, hashtagCount, formatStyle, contentLength, tone });
+    systemPrompt += buildFormattingInstructions({
+      emojiDensity: resolvedEmojiDensity,
+      hashtagCount: resolvedHashtagCount,
+      formatStyle,
+      contentLength,
+      tone,
+    });
 
     const userPrompt = articleUrl
       ? buildArticleUserPrompt({ articleUrl, article: resolvedArticle, inputTopic: cleanTopic, tone, platform })
-      : `[AI DEEP INTENT & EXECUTION DIRECTIVE]
+      : `[OMNIBRAIN DEEP INTENT & EXECUTION DIRECTIVE]
 - Topic Domain: ${intentMeta.primaryIntent}
 - Target Audience: ${intentMeta.targetAudience}
 - Emotional Tone: ${intentMeta.emotionalTone}
@@ -262,49 +379,51 @@ export async function generatePostContent({
 
 [USER CORE INSTRUCTION & TOPIC]
 "${intentMeta.cleanPrompt}"
-${contentSummary ? `\n[MANDATORY EXCLUSIONS & DIVERSITY INSTRUCTION]\n${contentSummary}\nDo NOT repeat or write about any of the excluded companies or products above.` : ''}
+${contentSummary ? `\n[CAMPAIGN CONTEXT & DIVERSITY INSTRUCTION]\n${contentSummary}` : ''}
 
 CRITICAL SYNTHESIS INSTRUCTIONS:
-1. TOPIC INTEGRITY FIRST: Write an authentic, compelling ${platform} post strictly about the user's prompt: "${intentMeta.cleanPrompt}".
+1. TOPIC INTEGRITY FIRST: Write a candid, authentic ${platform} post strictly about the user's prompt: "${intentMeta.cleanPrompt}". Anchor in concrete specifics (real decisions, numbers, trade-offs, or scenes) rather than generic motivational abstractions.
 2. DOMAIN RELEVANCE:
    - If Topic Domain is SPIRITUAL_DEVOTIONAL: Write a profound, respectful, and uplifting reflection celebrating the mantra, deity, spiritual philosophy, or mindfulness practice. Focus on inner peace, stillness amid chaos, resilience, and personal grounding. NEVER treat spiritual mantras or deities as a tech startup, app, or SaaS company! Never invent fake companies, fake founders, or fake website links!
    - If Topic Domain is CULTURE_FESTIVAL: Write a warm, festive, and inspiring celebration post with good wishes and cultural depth.
    - If Topic Domain is MOTIVATION_WELLNESS: Focus on genuine daily discipline, mindset shifts, and actionable growth habits.
-   - If Topic Domain is PRODUCT_CASE_STUDY: Break down ${intentMeta.primarySubject} with an authentic, fresh perspective. Focus on the counter-intuitive execution choice, surprising architectural or growth insight, or why conventional wisdom failed. NEVER default to the tired formula "don't add features—they remove friction". Write fresh, dynamic observations.
-   - If Topic Domain is BUSINESS_INSIGHT / GENERAL_INSIGHT: Deliver high-signal, practical industry insights.
+   - If Topic Domain is PRODUCT_CASE_STUDY: Break down ${intentMeta.primarySubject} with an authentic, fresh perspective. Focus on the counter-intuitive execution choice, surprising architectural or growth insight, or why conventional wisdom failed. NEVER default to cliché templates.
+   - If Topic Domain is BUSINESS_INSIGHT / GENERAL_INSIGHT: Deliver high-signal, practical practitioner insights.
 3. NO FAKE URLS OR HALLUCINATED APPS: Never invent or hallucinate fake website links (like www.omnamahshivaye.com). Only include a website link if the user explicitly provided a URL in their prompt or if it is an established, real-world company in a case study.
-4. HOOK: Open with a captivating first line matching "${hookStyle.name}" that matches the tone (${tone}) and topic naturally.
-5. FORMATTING & DWELL TIME: Keep paragraphs strictly to 1-2 punchy sentences with clean line breaks.
+4. HOOK: Open cleanly with a specific first line matching "${hookStyle.name}" that matches the tone (${tone}) without robotic opener clichés.
+5. NATURAL BURSTINESS & RHYTHM: Vary paragraph lengths organically (mix crisp 1-sentence lines with natural 2-4 sentence thoughts instead of symmetric cookie-cutter blocks).
 6. FORMAT INTEGRITY MANDATE (${fmt}): ${
   isParagraphs
-    ? 'The user selected STANDARD PARAGRAPHS. You MUST write exclusively in natural, flowing prose paragraphs separated by blank lines. STRICT PROHIBITION: DO NOT use bullet points (no •, -, *), and DO NOT use numbered list takeaways (no "📌 1. EMBRACE...", no "1.", no "2.", no "Key Reflections:"). Weave all insights, reflections, and lessons smoothly into cohesive prose paragraphs.'
+    ? 'The user selected STANDARD PARAGRAPHS. You MUST write exclusively in natural, flowing prose paragraphs separated by blank lines. STRICT PROHIBITION: DO NOT use bullet points (no •, -, *), and DO NOT use numbered list takeaways (no "📌 1. EMBRACE...", no "1.", no "2.", no "Key Reflections:").'
     : isBullets
-    ? 'The user selected BULLET POINTS LIST. Present 3 to 5 clear takeaways or reflections formatted with clean UPPERCASE headers and bullet markers or emojis (e.g., 01., 02., 03. or clean bold bullet markers).'
+    ? 'The user selected BULLET POINTS LIST. Present 3 to 4 concise takeaways formatted cleanly without decorative emoji clutter.'
     : isOneLiners
     ? 'The user selected PUNCHY ONE-LINERS. Write in single, impactful statements separated by blank lines with high white-space. No multi-sentence paragraph blocks and no bullet characters.'
     : isCarousel
     ? 'The user selected CAROUSEL SLIDE DECK. Structure the output slide-by-slide with clear demarcations ([SLIDE 1] to [SLIDE 5]).'
     : `Adhere strictly to the requested ${formatStyle} structure.`
 }
-7. CALL TO ACTION: End with a thoughtful, engaging question or reflection that invites readers to comment and share their perspective.
-8. EMOJI DENSITY MANDATE: Follow user choice (${emojiDensity}): ${
-  ['NONE', 'ZERO'].includes((emojiDensity || '').toUpperCase())
+7. CLOSING: End naturally — either on a sharp closing line OR a specific topic-grounded question. NEVER append generic engagement bait ("Agree?", "What are your thoughts? 👇", "Let's reflect below").
+8. EMOJI DENSITY MANDATE: Follow (${resolvedEmojiDensity}): ${
+  ['NONE', 'ZERO'].includes((resolvedEmojiDensity || '').toUpperCase())
     ? 'Strictly ZERO emojis (0 emojis across the entire post).'
-    : ['MINIMAL', 'LOW'].includes((emojiDensity || '').toUpperCase())
-    ? 'Include only 1 to 2 subtle emojis at the opening or closing.'
-    : ['EXPRESSIVE', 'HIGH'].includes((emojiDensity || '').toUpperCase())
+    : ['MINIMAL', 'LOW'].includes((resolvedEmojiDensity || '').toUpperCase())
+    ? 'Use 0 to 1 subtle emoji max (0 is completely fine for LinkedIn authenticity).'
+    : ['EXPRESSIVE', 'HIGH'].includes((resolvedEmojiDensity || '').toUpperCase())
     ? 'Include 5+ vibrant emojis placed naturally throughout the text.'
-    : 'Include 2 to 4 tasteful emojis placed contextually.'
+    : 'Include 1 to 3 tasteful emojis placed contextually.'
 }
-9. HASHTAG STRATEGY MANDATE: Follow user choice (${hashtagCount}): ${
-  ['NONE', 'ZERO'].includes((hashtagCount || '').toUpperCase())
+9. HASHTAG STRATEGY MANDATE: Follow (${resolvedHashtagCount}): ${
+  ['NONE', 'ZERO'].includes((resolvedHashtagCount || '').toUpperCase())
     ? 'Do NOT include any hashtags (0 hashtags).'
-    : ['MAX_REACH', 'HEAVY', 'VIRAL_12', 'GROWTH_8'].includes((hashtagCount || '').toUpperCase())
+    : ['MINIMAL', 'LOW', '1-2'].includes((resolvedHashtagCount || '').toUpperCase())
+    ? 'Include 0 to 2 hyper-specific niche hashtags max at the bottom (prefer 0-1 for LinkedIn human authenticity; never use generic #Innovation #Leadership #Productivity).'
+    : ['MAX_REACH', 'HEAVY', 'VIRAL_12', 'GROWTH_8'].includes((resolvedHashtagCount || '').toUpperCase())
     ? 'Include 6 to 10 targeted niche hashtags separated at the very end.'
-    : 'Include 2 to 4 targeted hashtags separated at the very end.'
+    : 'Include 2 to 3 targeted hashtags separated at the very end.'
 }
 10. LINK & TAG MANDATE: If the user prompt explicitly mentions a website URL, link, or custom tag value (such as www.google.com or {{link}}), you MUST include that exact URL link or tag in the final post content.
-11. ANTI-BOT NATURAL VOICE: Write like an authentic human practitioner with varied sentence lengths (burstiness). Strictly avoid repetitive AI clichés ("In today's fast-paced world", "tapestry", "delve into", "game-changer", "testament", "Let that sink in", "Agree?"). STRICTLY FORBID "🎯 Moral of the story:" or schoolteacher lectures.
+11. HUMAN IMPERFECTION & ANTI-BOT VOICE: Write like an authentic human practitioner who wrote this manually. Use natural contractions ("we're", "didn't", "it's") and plain everyday words. Strictly avoid AI giveaways ("In today's fast-paced world", "tapestry", "delve", "game-changer", "testament", "Let that sink in", "Read that again", "Agree?", "Unpopular truth:", "Moral of the story:", "Key takeaway:").
 12. Output ONLY the ready-to-publish post content without meta-commentary, quotation marks, or prompt headers.`;
 
     if (includeImage) {
@@ -410,91 +529,68 @@ CRITICAL SYNTHESIS INSTRUCTIONS:
       }
     }
 
-    // Critic Quality & Directives Audit
-    const criticDirectives = [];
-
-    // 1. Format Integrity Audit
-    if (isParagraphs && (/[•\*\-]\s+|📌|\d+\.\s+[A-Z]/.test(workingDraft))) {
-      criticDirectives.push('FORMAT VIOLATION: The user selected STANDARD PARAGRAPHS. Strip all bullet markers (•, -, *), numbered takeaways, and pins (📌 1.). Weave all insights into flowing prose paragraphs separated by clean blank lines.');
-    }
-
-    // 2. Length Audit
-    const wordCount = workingDraft.split(/\s+/).filter(Boolean).length;
-    const upperLen = (contentLength || 'BALANCED').toUpperCase();
-    if (upperLen === 'CONCISE' || upperLen === 'SHORT') {
-      if (wordCount > 75) {
-        criticDirectives.push(`LENGTH MANDATE: Current draft is ${wordCount} words. Trim down to 40-70 words maximum. Be punchy, direct, and high-signal.`);
-      }
-    } else if (upperLen === 'LONG_FORM' || upperLen === 'DETAILED') {
-      if (wordCount < 160) {
-        criticDirectives.push(`LENGTH MANDATE: Current draft is ${wordCount} words. Expand with deeper context, practical mechanics, or real-world example to 250-450 words.`);
-      }
-    }
-
-    // 3. Preachiness & AI Cliché Audit
-    if (/moral of the story|key takeaway|unpopular truth: the best products|delve|testament|tapestry|game-changer|let that sink in|read that again|agree\?/i.test(workingDraft)) {
-      criticDirectives.push('ANTI-CLICHÉ MANDATE: Eliminate robotic phrases like "Moral of the story:", "game-changer", "let that sink in", "delve", and "Agree?". Speak in an authentic peer-to-peer practitioner voice without schoolteacher preachiness.');
-    }
-
-    // 4. Emoji Audit
-    const upperEmoji = (emojiDensity || 'BALANCED').toUpperCase();
-    const emojiCount = (workingDraft.match(/[\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}]/gu) || []).length;
-    if (upperEmoji === 'NONE' || upperEmoji === 'ZERO') {
-      if (emojiCount > 0) criticDirectives.push('EMOJI MANDATE: The user selected ZERO emojis. Remove all emojis from the text.');
-    } else if (upperEmoji === 'MINIMAL' || upperEmoji === 'LOW') {
-      if (emojiCount > 2) criticDirectives.push('EMOJI MANDATE: The user selected MINIMAL emojis. Reduce emojis to at most 1-2 subtle, tasteful emojis.');
-    }
+    // Critic Quality & AI-Slop Audit (Unified OmniBrain Signal Check)
+    const slopAudit = auditAiSlopSignals(workingDraft, {
+      emojiDensity: resolvedEmojiDensity,
+      hashtagCount: resolvedHashtagCount,
+      contentLength,
+      isParagraphs,
+      platform,
+    });
+    const criticDirectives = slopAudit.directives;
 
     // =========================================================================
-    // STAGE 3: THE REFINER & POLISHER AGENT (Humanizer & Rhythm)
+    // STAGE 3: CONDITIONAL REFINER & REPAIR AGENT
+    // Only invokes an extra rewrite pass if Critic found violations so raw human
+    // phrasing and burstiness from Stage 1 are never ironed out into ChatGPT prose.
     // =========================================================================
     let finalContent = workingDraft;
     let refinerTokens = 0;
-    try {
-      const refinerMessages = [
-        {
-          role: 'system',
-          content: `You are an elite Social Media Copy Editor & Voice Polisher.
-Your job is to polish the provided raw draft into the final, ready-to-publish ${platform} post.
+    if (criticDirectives.length > 0) {
+      try {
+        const refinerMessages = [
+          {
+            role: 'system',
+            content: `You are ${OMNIBRAIN_ENGINE_NAME}'s Editorial Repair Agent fixing targeted issues in a ${platform} draft WITHOUT turning it into robotic AI prose.
 
 CRITICAL EDITORIAL RULES:
-1. BURSTINESS & RHYTHM: Ensure high burstiness. Vary sentence lengths naturally (e.g. 4-word punchy sentence, followed by an 18-word descriptive sentence, followed by a short punchline). Defeat platform AI detectors by eliminating robotic, uniform sentence cadences.
-2. ZERO PREACHINESS & BANNED BUZZWORDS: Never lecture the reader. Strictly NEVER use phrases like "game-changer", "delve", "testament", "tapestry", "let that sink in", "read that again", "Moral of the story:", "Key takeaway:", or forced summaries. Speak like an authentic human peer.
-3. DWELL-TIME FORMATTING: Ensure mobile readability with 1-2 sentence paragraphs separated by clean blank lines.
-4. HASHTAGS: Place any hashtags at the very bottom of the post after a double blank line.
-5. PRESERVE TAGS & PLACEHOLDERS: If the draft contains variables like {{link}} or __PLACEHOLDER_X__, preserve them EXACTLY as they are.
-6. CRITIC DIRECTIVES:
-${criticDirectives.length > 0 ? criticDirectives.map((d, i) => `${i + 1}. ${d}`).join('\n') : '- Preserve the core message, heighten human conversational voice, and sharpen punchiness.'}
+1. PRESERVE HUMAN IMPERFECTION & VOICE: Keep natural contractions, informal practitioner tone, and varied sentence lengths. Do NOT over-polish into uniform two-sentence stanzas.
+2. ZERO CLICHÉS: Never add phrases like "game-changer", "delve", "testament", "tapestry", "let that sink in", "read that again", "Moral of the story:", "Key takeaway:", or "Agree?".
+3. PRESERVE TAGS & PLACEHOLDERS: Preserve tokens like {{link}} or __PLACEHOLDER_X__ verbatim.
+4. TARGETED REPAIRS ONLY:
+${criticDirectives.map((d, i) => `${i + 1}. ${d}`).join('\n')}
 
-Return ONLY the polished final post copy. No meta-commentary, no markdown code blocks, no quotes around the whole post.`
-        },
-        {
-          role: 'user',
-          content: `Raw Draft to Polish:\n"""\n${workingDraft}\n"""`
+Return ONLY the repaired post copy. No meta-commentary, no markdown code blocks, no outer quotes.`
+          },
+          {
+            role: 'user',
+            content: `Draft to Repair:\n"""\n${workingDraft}\n"""`
+          }
+        ];
+
+        const refinerCompletion = await openai.chat.completions.create({
+          model: model,
+          messages: refinerMessages,
+          temperature: 0.72,
+          max_tokens: 1000,
+        });
+
+        const refinedText = refinerCompletion.choices[0]?.message?.content?.trim();
+        if (refinedText && refinedText.length > 20) {
+          finalContent = refinedText;
+          refinerTokens = refinerCompletion.usage?.total_tokens || 0;
         }
-      ];
-
-      const refinerCompletion = await openai.chat.completions.create({
-        model: model,
-        messages: refinerMessages,
-        temperature: 0.65,
-        max_tokens: 1000,
-      });
-
-      const refinedText = refinerCompletion.choices[0]?.message?.content?.trim();
-      if (refinedText && refinedText.length > 20) {
-        finalContent = refinedText;
-        refinerTokens = refinerCompletion.usage?.total_tokens || 0;
+      } catch (refinerErr) {
+        logger.warn(`[${OMNIBRAIN_ENGINE_NAME}] Refiner stage error (keeping Stage 1 draft): ${refinerErr.message}`);
+        finalContent = workingDraft;
       }
-    } catch (refinerErr) {
-      logger.warn(`[AIService] Refiner stage error (falling back to working draft): ${refinerErr.message}`);
-      finalContent = workingDraft;
     }
 
     const formattedContent = convertMarkdownToUnicode(finalContent);
 
     return {
       success: true,
+      engine: OMNIBRAIN_ENGINE_NAME,
       content: formattedContent,
       visualMeta,
       platform,
@@ -512,18 +608,19 @@ Return ONLY the polished final post copy. No meta-commentary, no markdown code b
       ...(resolvedArticle?.error && { articleWarning: resolvedArticle.error }),
     };
   } catch (error) {
-    logger.error(`❌ Error during OpenAI content generation: ${error.message}`);
+    logger.error(`❌ [${OMNIBRAIN_ENGINE_NAME}] Error during OpenAI content generation: ${error.message}`);
     return {
       ...generateMockPostContent({
         prompt: fallbackTopic,
         platform,
         tone,
-        emojiDensity,
-        hashtagCount,
+        emojiDensity: resolvedEmojiDensity,
+        hashtagCount: resolvedHashtagCount,
         formatStyle,
         model: `${model} (fallback)`,
         errorNotice: error.message,
       }),
+      engine: OMNIBRAIN_ENGINE_NAME,
       ...(articleUrl && { sourceUrl: resolvedArticle?.finalUrl || articleUrl }),
       ...(resolvedArticle?.error && { articleWarning: resolvedArticle.error }),
     };
@@ -946,7 +1043,7 @@ export async function generateSmartFirstComment({ postContent, topic = '', platf
         messages: [
           {
             role: 'system',
-            content: 'You are an elite social media growth manager writing a high-impact, attractive first comment for your own post. Include 2-3 engaging emojis (e.g. ✨, 📌, 🚀, 💬, 👇, 💡, 🙏, 🕉️). If the post is spiritual or devotional, express heartfelt peace, blessings, and reverence. If business/case study, ask a thought-provoking takeaway question. Keep it under 2 lines.'
+            content: 'Write a natural, human-sounding follow-up comment from the author adding one extra detail, resource note, or specific question. Keep emojis to 0-1 max and zero hashtags so it reads like a real person replying on their own post, never an automated bot.'
           },
           {
             role: 'user',
@@ -954,7 +1051,7 @@ export async function generateSmartFirstComment({ postContent, topic = '', platf
           }
         ],
         max_tokens: 150,
-        temperature: 0.7,
+        temperature: 0.72,
       });
 
       const text = response.choices[0]?.message?.content?.trim();
@@ -962,26 +1059,36 @@ export async function generateSmartFirstComment({ postContent, topic = '', platf
         return convertMarkdownToUnicode(text);
       }
     } catch (err) {
-      logger.warn(`[AIService] generateSmartFirstComment OpenAI warning: ${err.message}`);
+      logger.warn(`[${OMNIBRAIN_ENGINE_NAME}] generateSmartFirstComment OpenAI warning: ${err.message}`);
     }
   }
 
-  // Fast Rule-Based Fallback
+  // Fast Rule-Based Fallback (natural voice, zero hashtag spam)
   const isSpiritual = /shiva|mahadev|om|namah|mantra|krishna|ram|bhagavad|gita|buddha|zen|spiritual|prayer|devot|peace|meditat|mindful|gratitude|soul|karma|temple|universe|god|blessing|divine|sacred/i.test(cleanTopic);
   if (isSpiritual) {
-    return `🙏 Har Har Mahadev! May this sacred chant bring inner peace, stillness, and unwavering strength into your day. Har Har Mahadev! ✨🧘‍♂️\n\n#OmNamahShivaya #InnerPeace #Mindfulness`;
+    return 'Har Har Mahadev 🙏 May stillness and clarity stay with you through the day.';
   }
   const isFestival = /diwali|holi|eid|christmas|new year|festiv|celebrat|happy|wishes|congratulat/i.test(cleanTopic);
   if (isFestival) {
-    return `✨ Wishing everyone peace, prosperity, and joy on this special occasion! How are you celebrating today? 🎉\n\n#FestiveVibes #Celebration #Gratitude`;
+    return 'Wishing everyone warmth and good health on this occasion.';
   }
   const isMotivational = /motivation|habit|discipline|mindset|fitness|workout|health|resilience|growth mindset|daily routine|morning routine/i.test(cleanTopic);
   if (isMotivational) {
-    return `💪 Which daily habit or mindset shift has had the biggest impact on your routine? Share below! 👇\n\n#Motivation #GrowthMindset #DailyDiscipline`;
+    return 'Curious what small daily habit has actually stuck for you long-term.';
   }
   const isCaseStudy = /product|startup|loom|skyscanner|aircall|clickup|acquisition|tool|saas/i.test(cleanTopic);
   if (isCaseStudy) {
-    return `📌 What's your biggest takeaway from this breakdown? Drop your thoughts or questions below! 👇\n\n#Growth #Tech #ProductStrategy`;
+    return 'Happy to break down the exact trade-offs or numbers behind any part of this if helpful.';
   }
-  return `💬 What's your perspective on this? I'd love to hear how your team handles this! 👇\n\n#Innovation #Strategy`;
+  return 'Curious how others in the trenches are approaching this right now.';
 }
+
+export const OmniBrainEngine = {
+  name: OMNIBRAIN_ENGINE_NAME,
+  generatePostContent,
+  optimizePostForPlatforms,
+  enhancePrompt,
+  generateSmartFirstComment,
+  resolveNaturalPlatformDefaults,
+  auditAiSlopSignals,
+};

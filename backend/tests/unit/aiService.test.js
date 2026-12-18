@@ -1,9 +1,64 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
-import { generatePostContent, optimizePostForPlatforms } from '../../src/services/aiService.js';
+import {
+  generatePostContent,
+  optimizePostForPlatforms,
+  generateSmartFirstComment,
+  OmniBrainEngine,
+  OMNIBRAIN_ENGINE_NAME,
+  resolveNaturalPlatformDefaults,
+  auditAiSlopSignals,
+} from '../../src/services/aiService.js';
 
-describe('AI Service Unit Tests', () => {
-  it('should generate platform-tailored fallback content when OpenAI key is missing/mock', async () => {
+describe('AI Service & OmniBrain Unit Tests', () => {
+  it('should identify OmniBrain engine and apply restrained natural defaults for LinkedIn', async () => {
+    assert.strictEqual(OMNIBRAIN_ENGINE_NAME, 'OmniBrain');
+    assert.strictEqual(OmniBrainEngine.name, 'OmniBrain');
+
+    const liDefaults = resolveNaturalPlatformDefaults({ platform: 'LINKEDIN' });
+    assert.deepStrictEqual(liDefaults, { emojiDensity: 'MINIMAL', hashtagCount: 'MINIMAL' });
+
+    const igDefaults = resolveNaturalPlatformDefaults({ platform: 'INSTAGRAM' });
+    assert.deepStrictEqual(igDefaults, { emojiDensity: 'MEDIUM', hashtagCount: 'MODERATE' });
+
+    const customOverride = resolveNaturalPlatformDefaults({
+      platform: 'LINKEDIN',
+      emojiDensity: 'HIGH',
+      hashtagCount: 'NONE',
+    });
+    assert.deepStrictEqual(customOverride, { emojiDensity: 'HIGH', hashtagCount: 'NONE' });
+  });
+
+  it('should flag AI clichés and hashtag overload via auditAiSlopSignals while passing natural human prose', () => {
+    const sloppyDraft =
+      "In today's fast-paced digital world, let's delve into a true game-changer for teams. Agree?\n\n#AI #Leadership #Productivity #Innovation";
+    const slopResult = auditAiSlopSignals(sloppyDraft, {
+      platform: 'LINKEDIN',
+      emojiDensity: 'MINIMAL',
+      hashtagCount: 'MINIMAL',
+      isParagraphs: true,
+    });
+
+    assert.strictEqual(slopResult.isAiSloppy, true);
+    assert.ok(slopResult.matchedClichés.length >= 3);
+    assert.strictEqual(slopResult.hashtagCountFound, 4);
+    assert.ok(slopResult.directives.some((d) => d.includes('ANTI-CLICHÉ MANDATE')));
+    assert.ok(slopResult.directives.some((d) => d.includes('HASHTAG MANDATE')));
+
+    const humanDraft =
+      "We spent two evenings debugging why our queue retries silently dropped metadata on LinkedIn.\n\nTurns out failing image uploads downgraded posts into article cards, which cut feed reach completely. Fixed that fallback path today and kept the caption focused on the actual bug.";
+    const cleanResult = auditAiSlopSignals(humanDraft, {
+      platform: 'LINKEDIN',
+      emojiDensity: 'MINIMAL',
+      hashtagCount: 'MINIMAL',
+      isParagraphs: true,
+    });
+
+    assert.strictEqual(cleanResult.isAiSloppy, false);
+    assert.strictEqual(cleanResult.directives.length, 0);
+  });
+
+  it('should generate platform-tailored fallback content tagged with OmniBrain engine', async () => {
     const result = await generatePostContent({
       prompt: 'Launching Social Media Autopilot features',
       platform: 'INSTAGRAM',
@@ -11,9 +66,21 @@ describe('AI Service Unit Tests', () => {
     });
 
     assert.strictEqual(result.success, true);
+    assert.strictEqual(result.engine, 'OmniBrain');
     assert.strictEqual(result.platform, 'INSTAGRAM');
     assert.strictEqual(result.tone, 'ENGAGING');
     assert.ok(result.content && result.content.length > 0, 'Instagram content should be present');
+  });
+
+  it('should generate natural first comment without hashtag spam', async () => {
+    const comment = await generateSmartFirstComment({
+      postContent: 'Sharing our latest backend scheduling architecture lessons.',
+      topic: 'Backend architecture',
+      platform: 'LINKEDIN',
+    });
+
+    assert.ok(comment && comment.length > 10);
+    assert.strictEqual(/(^|\s)#\w+/.test(comment), false, 'LinkedIn first comment should not end with hashtag spam');
   });
 
   it('should generate X content under concise length guidelines', async () => {

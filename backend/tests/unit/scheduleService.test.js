@@ -1,6 +1,10 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert';
-import ScheduleService, { SCHEDULER_FEATURE_KEY, buildPendingSchedulePostWhere } from '../../src/services/scheduleService.js';
+import ScheduleService, {
+  SCHEDULER_FEATURE_KEY,
+  buildPendingSchedulePostWhere,
+  buildScheduleDiversityPrompt,
+} from '../../src/services/scheduleService.js';
 import FeatureConfigService from '../../src/services/featureConfigService.js';
 import { FEATURE_KEY } from '../../src/config/constants.js';
 
@@ -60,5 +64,23 @@ describe('ScheduleService Unit Tests', () => {
     assert.strictEqual(where.userId, 'user-1');
     assert.strictEqual(where.scheduledAt, targetDate);
     assert.deepStrictEqual(where.aiPrompt, { startsWith: 'Scheduled Dispatcher: Evening Growth' });
+  });
+
+  test('buildScheduleDiversityPrompt stays grounded in user topic unless case study breakdown is requested', () => {
+    const ownTopicPrompt = buildScheduleDiversityPrompt({
+      context: 'Lessons learned building OmniSync multi-account LinkedIn scheduler',
+      allExcludedBrands: ['Avenar'],
+      recentHooks: ['Yesterday our queue dropped zero jobs'],
+    });
+    assert.ok(ownTopicPrompt.includes('Do NOT hijack this post'));
+    assert.ok(ownTopicPrompt.includes('Yesterday our queue dropped zero jobs'));
+
+    const caseStudyPrompt = buildScheduleDiversityPrompt({
+      context: 'Daily SaaS product teardown and startup case study',
+      allExcludedBrands: ['Stripe', 'Linear'],
+      recentHooks: [],
+    });
+    assert.ok(caseStudyPrompt.includes('Stripe, Linear'));
+    assert.ok(!caseStudyPrompt.includes('Do NOT hijack'));
   });
 });
