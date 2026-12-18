@@ -337,6 +337,7 @@ export class LinkedinAdapter extends SocialAdapter {
       });
 
       const accessToken = response.data.access_token;
+      const refreshToken = response.data.refresh_token || null;
       const expiresIn = response.data.expires_in;
       const accountsList = [];
 
@@ -440,6 +441,7 @@ export class LinkedinAdapter extends SocialAdapter {
 
       return {
         accessToken,
+        refreshToken,
         expiresIn,
         accounts: accountsList,
         platformAccountId: accountsList[0].platformAccountId,

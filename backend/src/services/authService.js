@@ -207,6 +207,7 @@ export class AuthService {
           clientSecret,
         });
         tokenData.accessToken = exchanged.accessToken;
+        if (exchanged.refreshToken) tokenData.refreshToken = exchanged.refreshToken;
         tokenData.expiresAt = exchanged.expiresIn ? new Date(Date.now() + exchanged.expiresIn * 1000) : tokenData.expiresAt;
         if (exchanged.accounts) tokenData.accounts = exchanged.accounts;
         if (exchanged.platformAccountId) tokenData.platformAccountId = exchanged.platformAccountId;
@@ -325,6 +326,7 @@ export class AuthService {
           clientSecret: config.social.linkedin.clientSecret,
         });
         tokenData.accessToken = exchanged.accessToken;
+        if (exchanged.refreshToken) tokenData.refreshToken = exchanged.refreshToken;
         tokenData.expiresAt = exchanged.expiresIn ? new Date(Date.now() + exchanged.expiresIn * 1000) : tokenData.expiresAt;
         if (exchanged.accounts) tokenData.accounts = exchanged.accounts;
         if (exchanged.platformAccountId) tokenData.platformAccountId = exchanged.platformAccountId;
