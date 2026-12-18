@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Sparkles, Mail, Lock, Eye, EyeOff, ShieldCheck, ArrowRight, ArrowLeft, BookOpen } from 'lucide-react';
+import { Mail, Lock, Eye, EyeOff, ShieldCheck, ArrowRight, ArrowLeft, BookOpen } from 'lucide-react';
 import ApiService from '@/services/apiService';
 import { useToast } from '@/context/ToastContext';
 import { STORAGE_KEYS } from '@/config/constants';

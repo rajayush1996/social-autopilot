@@ -1,7 +1,6 @@
 'use client';
 
 import React from 'react';
-import { Sparkles, RefreshCw } from 'lucide-react';
 
 interface LoadingScreenProps {
   message?: string;
@@ -44,7 +43,6 @@ export default function LoadingScreen({
   message = 'Loading data...',
   subMessage,
   variant = 'page',
-  size = 'md',
 }: LoadingScreenProps) {
   if (variant === 'inline') {
     return (

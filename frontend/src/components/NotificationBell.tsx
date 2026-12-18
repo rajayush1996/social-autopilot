@@ -82,7 +82,7 @@ export default function NotificationBell() {
       unsubscribe();
       document.removeEventListener('mousedown', handleClickOutside);
     };
-  }, []);
+  }, [toast]);
 
   const handleMarkAsRead = async (id: string) => {
     setNotifications((prev) =>

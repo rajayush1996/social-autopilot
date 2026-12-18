@@ -2,7 +2,6 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { Sparkles } from 'lucide-react';
 import CONFIG from '@/config';
 import { APP_BRAND } from '@/config/constants';
 

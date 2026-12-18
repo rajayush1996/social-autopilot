@@ -256,7 +256,7 @@ export default function SocialAccountsPage() {
       unsubscribeEvents();
       clearInterval(pollInterval);
     };
-  }, [fetchAccounts]);
+  }, [fetchAccounts, toast]);
 
   const handleConnect = async (
     platform: 'INSTAGRAM' | 'LINKEDIN' | 'X' | 'FACEBOOK',

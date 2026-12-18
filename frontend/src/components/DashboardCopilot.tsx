@@ -2,21 +2,14 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { 
   Sparkles, 
   Send, 
   X, 
   Minus, 
   Maximize2, 
-  Calendar, 
-  Clock, 
-  Zap, 
-  CheckCircle2, 
   ArrowUpRight, 
-  ChevronRight,
   RefreshCw,
-  MessageSquare
 } from 'lucide-react';
 import { Post, SocialAccount, User } from '@/lib/api';
 import { formatDateTimeFriendly } from '@/utils/date';
@@ -62,7 +55,6 @@ export default function DashboardCopilot({
   onClose,
   hideFloatingTrigger = false,
 }: DashboardCopilotProps) {
-  const router = useRouter();
   const toast = useToast();
   const [internalOpen, setInternalOpen] = useState(false);
   const isOpen = controlledOpen !== undefined ? controlledOpen : internalOpen;
@@ -271,7 +263,7 @@ export default function DashboardCopilot({
             return timeB - timeA;
           });
           const targetPost = sorted[0];
-          const report = diagnosePost(targetPost, publishedPosts);
+          const report = diagnosePost(targetPost);
 
           responseText = `🔬 **Last Post Autopsy & Growth Diagnosis:**\n\n* **Analyzed Post:** "${report.snippet.slice(0, 60)}..."\n* **Platform:** ${report.platform}\n* **Health Score:** **${report.overallScore}/100** (${report.verdictLabel})\n\n⚠️ **Why Reach Stalled Despite Likes:**\n${report.reachBottleneck.description}\n*(Estimated Impact: ${report.reachBottleneck.penaltyEstimate})*\n\n🎯 **3 Prescriptions for Your Next Post:**\n1. **${report.prescriptions[0]?.title}:** ${report.prescriptions[0]?.action}\n2. **${report.prescriptions[1]?.title}:** ${report.prescriptions[1]?.action}\n3. **${report.prescriptions[2]?.title}:** ${report.prescriptions[2]?.action}\n\n✨ **AI-Rewritten Viral Hook for Next Dispatch:**\n"${report.improvedHook}"`;
           action = {

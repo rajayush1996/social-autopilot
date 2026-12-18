@@ -9,7 +9,6 @@ import {
   Send,
   Calendar,
   X,
-  ShieldAlert,
   Info,
   CheckCircle2,
   FileText,
@@ -23,7 +22,6 @@ import {
   Clock,
   Zap,
   SlidersHorizontal,
-  ChevronRight,
   Maximize2,
   Minimize2,
   Edit2,
@@ -63,10 +61,8 @@ import {
   getPlatformDefinition,
   getPlatformDefinitions,
   PLATFORM_REGISTRY,
-  type PlatformId,
-  type PlatformDefinition,
 } from '@/config/platforms';
-import { SOCIAL_PLATFORMS, DEFAULT_ALLOWED_PLATFORMS, ALL_PLATFORMS, type PlatformKey, IMAGE_ASPECT_RATIOS, type ImageAspectRatio, ASPECT_RATIO_PRESETS } from '@/constants/platforms';
+import { SOCIAL_PLATFORMS, DEFAULT_ALLOWED_PLATFORMS, type PlatformKey, IMAGE_ASPECT_RATIOS, type ImageAspectRatio, ASPECT_RATIO_PRESETS } from '@/constants/platforms';
 import {
   extractPlaceholdersFromResponse,
   getNextPeakScheduleValue,
@@ -90,8 +86,6 @@ import {
   setContentLengthAction,
   setDraftForPlatformAction,
   setAllDraftsAction,
-  setComposerModeAction,
-  resetDraftsAndInputsAction,
 } from '@/store/composerSlice';
 
 const ASPECT_RATIO_ICONS: Record<ImageAspectRatio, React.ComponentType<{ className?: string }>> = {
@@ -99,13 +93,6 @@ const ASPECT_RATIO_ICONS: Record<ImageAspectRatio, React.ComponentType<{ classNa
   [IMAGE_ASPECT_RATIOS.LANDSCAPE]: Monitor,
   [IMAGE_ASPECT_RATIOS.PORTRAIT]: Smartphone,
 };
-
-const PRESET_PROMPTS = [
-  { label: 'Product Launch', text: 'Write an announcement launching our new software dashboard, highlighting productivity and clean integrations.' },
-  { label: 'Tech Tip', text: 'Share a weekly tip explaining the benefits of decoupling API queries into structured client services.' },
-  { label: 'Client Review', text: 'Draft a thank-you note highlighting a recent client success story and expressing appreciation for their feedback.' },
-  { label: 'Progress Update', text: 'Summarize our engineering progress this week, detailing backend performance improvements.' },
-];
 
 const TONE_OPTIONS = [
   { value: 'STORYTELLING', label: 'Storytelling', hint: 'Story Case Study & Product Breakdown' },
@@ -120,7 +107,6 @@ export default function ComposerPage() {
   const dispatch = useAppDispatch();
   const reduxComposer = useAppSelector((state) => state.composer);
 
-  const composerMode = reduxComposer.composerMode;
   const topic = reduxComposer.topic;
   const tone = reduxComposer.tone;
   const platforms = reduxComposer.selectedPlatforms;
@@ -132,15 +118,14 @@ export default function ComposerPage() {
   const contentLength = reduxComposer.contentLength || 'BALANCED';
   const generatedDrafts = reduxComposer.generatedDrafts;
 
-  const setComposerMode = (mode: 'SINGLE' | 'RECURRING') => dispatch(setComposerModeAction(mode));
-  const setTopic = (val: string | ((prev: string) => string)) => {
+  const setTopic = useCallback((val: string | ((prev: string) => string)) => {
     if (typeof val === 'function') {
       const next = val(reduxComposer.topic);
       dispatch(setTopicAction(next));
     } else {
       dispatch(setTopicAction(val));
     }
-  };
+  }, [dispatch, reduxComposer.topic]);
   const setTone = (val: string) => dispatch(setToneAction(val));
   const setInputSource = (src: 'PROMPT' | 'URL') => dispatch(setInputSourceAction(src));
   const setArticleUrl = (val: string) => dispatch(setArticleUrlAction(val));
@@ -159,7 +144,6 @@ export default function ComposerPage() {
     }
   };
 
-  const [uploading, setUploading] = useState(false);
   const [mediaFileUrl, setMediaFileUrl] = useState<string>('');
   const [mediaType, setMediaType] = useState<'IMAGE' | 'VIDEO' | null>(null);
   const [mediaMode, setMediaMode] = useState<'AI_IMAGE' | 'UPLOAD' | 'NONE'>('AI_IMAGE');
@@ -172,7 +156,7 @@ export default function ComposerPage() {
 
   const [generating, setGenerating] = useState(false);
   const [composerAngles, setComposerAngles] = useState<Array<{ id: string; badge: string; title: string; prompt: string }>>([]);
-  const [aiLimitReached, setAiLimitReached] = useState(false);
+  const [, setAiLimitReached] = useState(false);
 
   // Per-platform toggle between Visual Carousel View and Raw Text Editor
   const [previewDisplayMode, setPreviewDisplayMode] = useState<Record<string, 'CAROUSEL' | 'TEXT'>>({});
@@ -207,7 +191,6 @@ export default function ComposerPage() {
   const [smartTagsSheetMode, setSmartTagsSheetMode] = useState<'LIST' | 'FORM'>('LIST');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [tagNameInput, setTagNameInput] = useState('');
-  const [tagCategoryInput, setTagCategoryInput] = useState<'link' | 'text' | 'website' | 'code' | 'author' | 'cta'>('link');
   const [tagValueInput, setTagValueInput] = useState('');
 
   const [trendingHashtags, setTrendingHashtags] = useState<Array<{ tag: string; reachMultiplier: string }>>([]);
@@ -218,7 +201,7 @@ export default function ComposerPage() {
 
   const [connectedPlatforms, setConnectedPlatforms] = useState<PlatformKey[]>([]);
   const [allowedPlatforms, setAllowedPlatforms] = useState<PlatformKey[]>([...DEFAULT_ALLOWED_PLATFORMS]);
-  const [loadingAccounts, setLoadingAccounts] = useState(true);
+  const [, setLoadingAccounts] = useState(true);
   const [initialChecked, setInitialChecked] = useState(false);
 
   const [scheduledDate, setScheduledDate] = useState('');
@@ -326,7 +309,7 @@ export default function ComposerPage() {
           });
       }
     }
-  }, []);
+  }, [dispatch, setTopic, toast]);
 
   const syncPlaceholders = async (newList: UserPlaceholder[]) => {
     setSavedPlaceholders(newList);
@@ -348,7 +331,7 @@ export default function ComposerPage() {
     toast.success(`Deleted {{${item.name}}}`);
     try {
       await ApiService.delete(`/api/placeholders/${item.id}`);
-    } catch (err) {
+    } catch {
       await syncPlaceholders(updated);
     }
   };
@@ -361,7 +344,7 @@ export default function ComposerPage() {
       setEditingId(null);
       try {
         await ApiService.put(`/api/placeholders/${editingId}`, { name: cleanKey, value });
-      } catch (err) {
+      } catch {
         await syncPlaceholders(updated);
       }
     } else {
@@ -371,7 +354,7 @@ export default function ComposerPage() {
       toast.success(`Added {{${cleanKey}}}`);
       try {
         await ApiService.post('/api/placeholders', { placeholders: updated });
-      } catch (err) {
+      } catch {
         await syncPlaceholders(updated);
       }
     }
@@ -604,7 +587,7 @@ export default function ComposerPage() {
       setInitialChecked(true);
       isFetchingRef.current = false;
     }
-  }, []);
+  }, [dispatch, reduxComposer.selectedPlatforms]);
 
   useEffect(() => {
     socketClient.connect();
@@ -648,28 +631,9 @@ export default function ComposerPage() {
       unsubscribeNotification();
       unsubscribeEvents();
     };
-  }, [fetchAccounts]);
+  }, [fetchAccounts, toast]);
 
-  const handlePresetSelect = (presetText: string) => setTopic(presetText);
   const getCharCount = (plt: PlatformKey) => generatedDrafts[plt]?.length || 0;
-
-  const handleMediaUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setUploading(true);
-    try {
-      const uploadRes = await ApiService.uploadMedia(file);
-      if (uploadRes && uploadRes.fileUrl) {
-        setMediaFileUrl(uploadRes.fileUrl);
-        setMediaType(uploadRes.mediaType);
-        toast.success('Media uploaded successfully!');
-      }
-    } catch (err) {
-      toast.error('Failed to upload file.');
-    } finally {
-      setUploading(false);
-    }
-  };
 
   const [isEnhancing, setIsEnhancing] = useState(false);
 
@@ -964,7 +928,6 @@ export default function ComposerPage() {
   // Allowed platforms on the plan are always available to compose for.
   // ChannelTargetChips displays offline status and prompts account connection when appropriate.
   const selectablePlatforms = getPlatformDefinitions(allowedPlatforms);
-  const mediaRequiredPlatforms = platforms.filter(p => getPlatformDefinition(p).requiresMedia);
 
   if (!initialChecked) {
     return (

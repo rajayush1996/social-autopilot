@@ -6,11 +6,8 @@ import {
   Settings, 
   ToggleLeft, 
   ToggleRight, 
-  Play, 
-  Sparkles, 
   AlarmClock,
   CheckCircle2, 
-  AlertCircle, 
   Building,
   Zap,
   Radio,
@@ -19,7 +16,6 @@ import {
   Gift
 } from 'lucide-react';
 import Link from 'next/link';
-import CONFIG from '@/config';
 import ApiService, { FeatureConfig } from '@/services/apiService';
 import { useToast } from '@/context/ToastContext';
 import LoadingScreen from '@/components/LoadingScreen';

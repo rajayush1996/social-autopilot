@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useRef, useEffect } from 'react';
-import { Upload, X, CheckCircle2, Film, Image as ImageIcon, Sparkles, CloudUpload, Eye } from 'lucide-react';
+import { Upload, X, CheckCircle2, Film, Image as ImageIcon, Sparkles } from 'lucide-react';
 import ApiService from '@/services/apiService';
 import { useToast } from '@/context/ToastContext';
 import { getErrorMessage } from '@/utils/errorHelpers';
@@ -32,7 +32,6 @@ export default function LiquidUploadButton({
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState<number>(0);
   const [isUploaded, setIsUploaded] = useState<boolean>(Boolean(currentMediaUrl));
-  const [remoteUrl, setRemoteUrl] = useState<string>(currentMediaUrl || '');
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const toast = useToast();
@@ -47,7 +46,6 @@ export default function LiquidUploadButton({
         setLocalPreviewUrl('');
         setMediaType(null);
         setIsUploaded(false);
-        setRemoteUrl('');
         setProgress(0);
         if (fileInputRef.current) {
           fileInputRef.current.value = '';
@@ -55,7 +53,6 @@ export default function LiquidUploadButton({
       } else if (currentMediaUrl && !localPreviewUrl && !multiMode) {
         setLocalPreviewUrl(currentMediaUrl);
         setIsUploaded(true);
-        setRemoteUrl(currentMediaUrl);
       }
     });
   }, [currentMediaUrl, localPreviewUrl, multiMode]);
@@ -76,7 +73,6 @@ export default function LiquidUploadButton({
     setLocalPreviewUrl(objectUrl);
     setMediaType(type);
     setIsUploaded(false);
-    setRemoteUrl('');
     setProgress(5);
 
     if (onMediaSelect) {
@@ -111,14 +107,12 @@ export default function LiquidUploadButton({
             setLocalPreviewUrl('');
             setMediaType(null);
             setIsUploaded(false);
-            setRemoteUrl('');
             setUploading(false);
             setProgress(0);
             if (fileInputRef.current) {
               fileInputRef.current.value = '';
             }
           } else {
-            setRemoteUrl(response.fileUrl);
             setIsUploaded(true);
             setUploading(false);
           }
@@ -145,7 +139,6 @@ export default function LiquidUploadButton({
     setLocalPreviewUrl('');
     setMediaType(null);
     setIsUploaded(false);
-    setRemoteUrl('');
     setProgress(0);
     if (onRemove) onRemove();
   };

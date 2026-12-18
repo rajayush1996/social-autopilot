@@ -14,7 +14,7 @@ interface HeaderProps {
   onOpenMobileMenu?: () => void;
 }
 
-export function Header({ userName, userRole, pageTitle = 'Home', onOpenMobileMenu }: HeaderProps) {
+export function Header({ pageTitle = 'Home', onOpenMobileMenu }: HeaderProps) {
   const { theme, toggleTheme } = useTheme();
 
   return (

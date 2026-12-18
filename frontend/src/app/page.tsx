@@ -3,20 +3,15 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
-  Sparkles,
   ArrowRight,
-  ShieldCheck,
   CheckCircle2,
   Menu,
   X,
   Sun,
   Moon,
   Clock,
-  Layers,
   MessageSquare,
   Image as ImageIcon,
-  Zap,
-  Calendar,
   FileText,
 } from 'lucide-react';
 import ApiService from '@/services/apiService';

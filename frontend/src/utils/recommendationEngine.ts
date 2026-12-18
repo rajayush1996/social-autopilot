@@ -104,7 +104,6 @@ export function extractCleanPostText(rawContent: string, preferredPlatform?: str
  */
 export function diagnosePost(
   post: Post,
-  allPublishedPosts: Post[] = [],
   platformOverride?: string
 ): PostDiagnosisReport {
   // 1. Dynamic Platform Resolution strictly based on post's targetPlatforms

@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { ArrowLeft, ShieldCheck, Sun, Moon, Lock, Database, RefreshCw, Mail } from 'lucide-react';
+import { ArrowLeft, ShieldCheck, Sun, Moon, Lock, Database, RefreshCw } from 'lucide-react';
 import BrandLogo from '@/components/BrandLogo';
 import { useTheme } from '@/context/ThemeContext';
 

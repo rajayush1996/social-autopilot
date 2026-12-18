@@ -548,7 +548,7 @@ export default function OmniBrainJourneyPlanner({
 
                   {isExpanded && (
                     <div className="px-3.5 pb-3.5 space-y-2 border-t border-[var(--border-color)]/60 pt-2.5 bg-[var(--bg-input)]/40 animate-fadeIn">
-                      {option.phases.map((phase, pIdx) => (
+                      {option.phases.map((phase) => (
                         <div
                           key={phase.id}
                           className="p-2.5 rounded-xl bg-[var(--bg-card)] border border-[var(--border-color)] space-y-1.5"

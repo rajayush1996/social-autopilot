@@ -5,15 +5,11 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { 
   User as UserIcon, 
-  Settings, 
-  Sliders, 
   LogOut, 
   Sparkles, 
   Copy, 
   Check, 
   ChevronDown, 
-  Users, 
-  PenTool,
   ShieldCheck
 } from 'lucide-react';
 import ApiService from '@/services/apiService';

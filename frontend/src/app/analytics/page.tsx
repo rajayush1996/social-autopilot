@@ -8,34 +8,20 @@ import {
   BarChart3,
   PieChart as PieChartIcon,
   ArrowUpRight,
-  ArrowDownRight,
   Calendar,
-  Layers,
   Sparkles,
-  Share2,
   ArrowLeft,
   RefreshCw,
   Download,
   Flame,
   Zap,
-  CheckCircle2,
-  Filter,
   Eye,
-  MessageSquare,
   ThumbsUp,
   Users,
-  MousePointerClick,
-  FileText,
-  Video,
-  Image as ImageIcon,
-  Compass,
   Wand2,
-  ExternalLink,
   ChevronRight,
-  Check
 } from 'lucide-react';
 import ApiService from '@/services/apiService';
-import { Post, SocialAccount } from '@/lib/api';
 import { useToast } from '@/context/ToastContext';
 import { getErrorMessage } from '@/utils/errorHelpers';
 
@@ -46,13 +32,6 @@ const PLATFORM_COLORS: Record<string, string> = {
   INSTAGRAM: '#E1306C',
   FACEBOOK: '#1877F2',
   ALL: '#2563EB',
-};
-
-const FORMAT_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
-  CAROUSEL: FileText,
-  IMAGE: ImageIcon,
-  VIDEO: Video,
-  TEXT: MessageSquare,
 };
 
 type TimeRange = '7D' | '30D' | '90D' | 'YTD';
@@ -126,7 +105,7 @@ export default function AnalyticsPage() {
   const router = useRouter();
   const toast = useToast();
 
-  const [loading, setLoading] = useState(true);
+  const [, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
   // Filters
@@ -241,7 +220,7 @@ export default function AnalyticsPage() {
       const y = margin.top + graphHeight - ((val - minVal) / Math.max(1, (maxVal - minVal))) * graphHeight;
       return { x, y, data: pt };
     });
-  }, [timeSeriesData, activeMetric, minVal, maxVal, graphWidth, graphHeight]);
+  }, [activeMetric, minVal, maxVal, graphWidth, graphHeight, margin.left, margin.top, timeSeriesData]);
 
   // Smooth Bézier Spline generator
   const { pathString, areaString } = useMemo(() => {
@@ -261,7 +240,7 @@ export default function AnalyticsPage() {
     const area = `${d} L ${lastX} ${bottomY} L ${firstX} ${bottomY} Z`;
 
     return { pathString: d, areaString: area };
-  }, [points, graphHeight]);
+  }, [points, graphHeight, margin.top]);
 
   // Shared scrubber for mouse hover and mobile touch dragging
   const scrubChartAtClientX = (clientX: number) => {

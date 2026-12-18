@@ -1,8 +1,6 @@
 import {
   SOCIAL_PLATFORMS,
-  ALL_PLATFORMS,
   DEFAULT_ALLOWED_PLATFORMS,
-  SUPER_ADMIN_PLATFORMS,
   type PlatformKey,
 } from '@/constants/platforms';
 

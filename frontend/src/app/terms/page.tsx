@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { ArrowLeft, FileText, Sun, Moon, CheckCircle2, ShieldAlert } from 'lucide-react';
+import { ArrowLeft, FileText, Sun, Moon } from 'lucide-react';
 import BrandLogo from '@/components/BrandLogo';
 import { useTheme } from '@/context/ThemeContext';
 

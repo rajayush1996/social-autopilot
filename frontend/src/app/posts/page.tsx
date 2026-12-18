@@ -31,18 +31,16 @@ import {
   Plus,
 } from 'lucide-react';
 import ApiService from '@/services/apiService';
-import CONFIG from '@/config';
 import { Post } from '@/lib/api';
 import { useToast } from '@/context/ToastContext';
 import {
   DEFAULT_ALLOWED_PLATFORMS,
-  PLATFORM_REGISTRY,
   type PlatformKey,
 } from '@/constants/platforms';
 import { getErrorMessage } from '@/utils/errorHelpers';
 import { formatDateTime, formatDate } from '@/utils/date';
 import { resolveUploadedMediaType, shouldDeleteInsteadOfCancel } from '@/utils/postHelpers';
-import CarouselSlideDeck, { parseCarouselSlides } from '@/components/CarouselSlideDeck';
+import { parseCarouselSlides } from '@/components/CarouselSlideDeck';
 import socketClient from '@/utils/socket';
 import LoadingScreen from '@/components/LoadingScreen';
 
@@ -90,7 +88,7 @@ function parsePostContent(contentStr: string): { isJson: boolean; map: Record<st
       });
       return { isJson: true, map: cleanMap, text: '' };
     }
-  } catch (e) {
+  } catch {
     // plain text
   }
   return { isJson: false, map: {}, text: contentStr };
@@ -124,7 +122,7 @@ export default function PostsPage() {
   const [filterTab, setFilterTab] = useState<'ALL' | 'SCHEDULED' | 'PUBLISHED' | 'DRAFT' | 'CANCELLED' | 'FAILED'>('ALL');
   const [selectedPlatformFilter, setSelectedPlatformFilter] = useState<'ALL' | 'LINKEDIN' | 'INSTAGRAM' | 'X' | 'FACEBOOK'>('ALL');
   const [allowedPlatforms, setAllowedPlatforms] = useState<string[]>([...DEFAULT_ALLOWED_PLATFORMS]);
-  const [connectedPlatforms, setConnectedPlatforms] = useState<string[]>([]);
+  const [, setConnectedPlatforms] = useState<string[]>([]);
   const [viralityDiagnosis, setViralityDiagnosis] = useState<Awaited<ReturnType<typeof ApiService.diagnosePost>> | null>(null);
   const [diagnosingVirality, setDiagnosingVirality] = useState(false);
   
@@ -158,7 +156,7 @@ export default function PostsPage() {
         setPosts((prev) => prev.map((p) => (p.id === postId ? { ...p, ...metrics } : p)));
         toast.success(metrics.isLiveSynced ? 'Live metrics synced from LinkedIn API!' : 'Engagement metrics updated!');
       }
-    } catch (err) {
+    } catch {
       toast.error('Failed to sync metrics from platform.');
     } finally {
       setSyncingMetricsId(null);
@@ -174,7 +172,7 @@ export default function PostsPage() {
         setPosts((prev) => prev.map((p) => (p.id === postId ? { ...p, mediaUrls: [res.imageUrl], mediaType: 'IMAGE' } : p)));
         toast.success('🎨 AI Visual Graphic generated and attached to post!');
       }
-    } catch (err) {
+    } catch {
       toast.error('Failed to generate AI visual graphic.');
     } finally {
       setGeneratingImageId(null);
@@ -193,7 +191,7 @@ export default function PostsPage() {
         setPosts((prev) => prev.map((p) => (p.id === postId ? { ...p, mediaUrls: [url], mediaType } : p)));
         toast.success('📁 Custom media uploaded and attached!');
       }
-    } catch (err) {
+    } catch {
       toast.error('Failed to upload custom media.');
     } finally {
       setUploadingMediaId(null);
@@ -206,7 +204,7 @@ export default function PostsPage() {
       setSelectedPost((prev) => (prev && prev.id === postId ? { ...prev, mediaUrls: [], mediaType: null } : prev));
       setPosts((prev) => prev.map((p) => (p.id === postId ? { ...p, mediaUrls: [], mediaType: null } : p)));
       toast.success('🗑️ Media attachment removed.');
-    } catch (err) {
+    } catch {
       toast.error('Failed to remove media.');
     }
   };
@@ -221,7 +219,7 @@ export default function PostsPage() {
       });
       setViralityDiagnosis(res);
       toast.success('AI Virality Diagnosis Complete!');
-    } catch (err) {
+    } catch {
       toast.error('Failed to run virality diagnostic.');
     } finally {
       setDiagnosingVirality(false);
@@ -239,7 +237,7 @@ export default function PostsPage() {
       }
       toast.success('Post content updated successfully!');
       setEditingPostId(null);
-    } catch (err) {
+    } catch {
       toast.error('Failed to save post edit.');
     } finally {
       setSavingPostId(null);
@@ -258,7 +256,7 @@ export default function PostsPage() {
       setPosts((prev) => prev.map((p) => (p.id === postId ? { ...p, scheduledAt: isoDate } : p)));
       toast.success('Scheduled release time updated successfully!');
       setIsEditingScheduledTime(false);
-    } catch (err) {
+    } catch {
       toast.error('Failed to update scheduled time.');
     } finally {
       setSavingTime(false);

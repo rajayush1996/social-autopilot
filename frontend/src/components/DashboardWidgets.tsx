@@ -95,7 +95,7 @@ export default function DashboardWidgets({
   const lowCredits = !isAdmin && (user?.aiCredits ?? 0) < 5;
 
   const latestPublished = publishedPosts[0] || null;
-  const latestCheck = latestPublished ? diagnosePost(latestPublished, publishedPosts) : null;
+  const latestCheck = latestPublished ? diagnosePost(latestPublished) : null;
 
   const handleQuickDraftSubmit = (e: React.FormEvent) => {
     e.preventDefault();

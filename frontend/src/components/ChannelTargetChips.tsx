@@ -6,9 +6,7 @@ import {
   User, 
   ChevronDown, 
   Check, 
-  AlertCircle, 
-  Info,
-  CheckCircle2
+  AlertCircle,
 } from 'lucide-react';
 import PlatformIcon from '@/components/PlatformIcon';
 import type { PlatformDefinition } from '@/config/platforms';

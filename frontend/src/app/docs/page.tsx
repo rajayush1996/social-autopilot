@@ -26,19 +26,11 @@ import {
   Lock,
   PenTool,
   Calendar,
-  CreditCard,
-  AlertCircle,
   Sliders,
-  Check,
   Smartphone,
   Tag,
-  UploadCloud,
-  FileCode,
-  Share2,
-  RefreshCw,
   Eye,
   SlidersHorizontal,
-  Info
 } from 'lucide-react';
 import BrandLogo from '@/components/BrandLogo';
 

@@ -10,7 +10,6 @@ import {
   Building2, 
   Compass, 
   Target, 
-  Flame, 
   Layers,
   Edit3,
   RefreshCw

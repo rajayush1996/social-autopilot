@@ -1,10 +1,9 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { 
   AlarmClock, 
-  Calendar, 
   Clock, 
   Plus, 
   Play, 
@@ -14,12 +13,9 @@ import {
   Sparkles, 
   ToggleLeft, 
   ToggleRight, 
-  Layers,
   X,
   Zap,
   Info,
-  Maximize2,
-  Minimize2,
   Wand2,
   RefreshCw,
   ChevronRight,
@@ -51,9 +47,8 @@ import {
 } from '@/utils/omniBrainHelpers';
 
 import {
-  SOCIAL_PLATFORMS,
-  PLATFORM_REGISTRY,
   DEFAULT_ALLOWED_PLATFORMS,
+  PLATFORM_REGISTRY,
   type PlatformKey,
 } from '@/constants/platforms';
 
@@ -421,11 +416,6 @@ const DAYS_OF_WEEK = [
   { key: 'THU', label: 'Thu' }, { key: 'FRI', label: 'Fri' }, { key: 'SAT', label: 'Sat' }, { key: 'SUN', label: 'Sun' },
 ];
 
-const PLATFORMS = DEFAULT_ALLOWED_PLATFORMS.map((platformKey) => ({
-  id: platformKey,
-  label: PLATFORM_REGISTRY[platformKey]?.name || platformKey,
-}));
-
 export function SchedulingDispatcher() {
   const [schedules, setSchedules] = useState<AutomationSchedule[]>([]);
   const [dispatcherEnabled, setDispatcherEnabled] = useState<boolean>(true);
@@ -569,24 +559,24 @@ export function SchedulingDispatcher() {
     }
   };
 
-  const fetchPostsData = async () => {
+  const fetchPostsData = useCallback(async () => {
     try { const res = await ApiService.getPosts(); setPosts(res || []); } catch (err) { console.error(err); }
-  };
+  }, []);
 
-  const fetchSchedulesData = async () => {
+  const fetchSchedulesData = useCallback(async () => {
     try {
       const res = await ApiService.getUserSchedules();
       setDispatcherEnabled(res.dispatcherEnabled);
       setSchedules(res.schedules || []);
-    } catch (err) { toast.error('Failed to fetch schedules.'); } finally { setLoading(false); }
-  };
+    } catch { toast.error('Failed to fetch schedules.'); } finally { setLoading(false); }
+  }, [toast]);
 
   useEffect(() => {
     queueMicrotask(() => {
       void fetchSchedulesData();
       void fetchPostsData();
     });
-  }, []);
+  }, [fetchSchedulesData, fetchPostsData]);
 
   const handleUploadScheduleCustomMedia = async (file: File) => {
     setUploadingScheduleMedia(true);
@@ -598,7 +588,7 @@ export function SchedulingDispatcher() {
         setFormImageMode('CUSTOM_UPLOAD');
         toast.success('Custom brand image uploaded');
       }
-    } catch (err) {
+    } catch {
       toast.error('Failed to upload custom image.');
     } finally {
       setUploadingScheduleMedia(false);
@@ -731,7 +721,7 @@ export function SchedulingDispatcher() {
       setSchedules(prev => prev.filter(s => s.id !== id));
       setPendingUpdateIds(prev => prev.filter(item => item !== id));
       toast.success('Campaign deleted.');
-    } catch (err) { toast.error('Failed to delete campaign.'); }
+    } catch { toast.error('Failed to delete campaign.'); }
   };
 
   const handleRunNow = async (sched: AutomationSchedule) => {
@@ -756,7 +746,7 @@ export function SchedulingDispatcher() {
       const updated = await ApiService.toggleSchedule(sched.id, !sched.isActive);
       setSchedules(prev => prev.map(s => s.id === sched.id ? updated : s));
       toast.success(`Campaign "${sched.name}" ${updated.isActive ? 'enabled' : 'paused'}.`);
-    } catch (err) { toast.error('Could not change campaign state.'); } finally { setTogglingId(null); }
+    } catch { toast.error('Could not change campaign state.'); } finally { setTogglingId(null); }
   };
 
   const handleToggleDay = (dayKey: string) => {

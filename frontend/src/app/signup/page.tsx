@@ -1,15 +1,13 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Sparkles, Mail, Lock, User, Eye, EyeOff, ShieldCheck, ArrowRight, CheckCircle2, ArrowLeft, BookOpen, Clock, RefreshCw } from 'lucide-react';
+import { Mail, Lock, User, Eye, EyeOff, ShieldCheck, ArrowRight, CheckCircle2, ArrowLeft, BookOpen, Clock, RefreshCw } from 'lucide-react';
 import ApiService from '@/services/apiService';
 import { useToast } from '@/context/ToastContext';
 import { getErrorMessage } from '@/utils/errorHelpers';
 
 export default function SignupPage() {
-  const router = useRouter();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');

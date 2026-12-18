@@ -15,12 +15,8 @@ import {
   Search,
   Gift,
   CreditCard,
-  Zap,
   Users,
-  CheckCircle2,
   Lock,
-  Activity,
-  KeyRound
 } from 'lucide-react';
 import ApiService from '@/services/apiService';
 import { getErrorMessage } from '@/utils/errorHelpers';

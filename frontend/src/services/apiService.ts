@@ -478,7 +478,7 @@ export class ApiService {
     try {
       await apiClient.patch(`/api/notifications/${id}/read`);
       return true;
-    } catch (e) {
+    } catch {
       return false;
     }
   }
@@ -490,7 +490,7 @@ export class ApiService {
     try {
       await apiClient.patch('/api/notifications/read-all');
       return true;
-    } catch (e) {
+    } catch {
       return false;
     }
   }

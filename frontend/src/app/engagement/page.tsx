@@ -9,14 +9,10 @@ import {
   ShieldCheck, 
   Save, 
   CheckCircle2, 
-  Clock, 
-  Layers, 
   ExternalLink,
-  RefreshCw,
   AlertCircle,
   Sparkles,
   Link2,
-  Lock
 } from 'lucide-react';
 import ApiService from '@/services/apiService';
 import { SocialAccount } from '@/lib/api';
@@ -75,7 +71,7 @@ export default function EngagementStudioPage() {
   const [activePlatform, setActivePlatform] = useState<AllowedPlatform>('LINKEDIN');
   const [connectedAccounts, setConnectedAccounts] = useState<SocialAccount[]>([]);
   const [visiblePlatforms, setVisiblePlatforms] = useState<AllowedPlatform[]>(['LINKEDIN']);
-  const [loading, setLoading] = useState(true);
+  const [, setLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
   const toast = useToast();

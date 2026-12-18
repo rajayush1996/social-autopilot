@@ -11,7 +11,6 @@ import { User, isPublicPath } from '@/lib/api';
 import { ROUTE_PAGE_TITLES, STORAGE_KEYS } from '@/config/constants';
 import socketClient from '@/utils/socket';
 import { useIsClient } from '@/utils/useIsClient';
-import { Sparkles } from 'lucide-react';
 
 function MinimalSaaSPageLoader({ message = 'Loading workspace...' }: { message?: string }) {
   return (

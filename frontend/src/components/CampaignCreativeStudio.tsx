@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Sparkles, RefreshCw, Wand2, ChevronLeft, ChevronRight, Image as ImageIcon } from 'lucide-react';
+import { Sparkles, RefreshCw, Wand2, ChevronLeft, ChevronRight } from 'lucide-react';
 
 import ApiService from '@/services/apiService';
 
