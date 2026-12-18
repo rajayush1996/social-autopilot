@@ -1,0 +1,90 @@
+export interface PlaceholderItem {
+  id: string;
+  name: string;
+  value: string;
+}
+
+/**
+ * Unwrap user placeholders from either Express successResponse ({ data: { placeholders } })
+ * wrapped by Axios ({ data: { data: { placeholders } } }) or direct { placeholders } payloads.
+ */
+export function extractPlaceholdersFromResponse(res: any): PlaceholderItem[] {
+  const nested = res?.data?.data?.placeholders;
+  if (Array.isArray(nested)) return nested;
+  const direct = res?.data?.placeholders;
+  if (Array.isArray(direct)) return direct;
+  return [];
+}
+
+/**
+ * Build a local datetime-local input string (YYYY-MM-DDTHH:mm) for the 17:45 peak slot.
+ * Rolls forward to tomorrow if the current time is already at or past 17:45.
+ */
+export function getNextPeakScheduleValue(now: Date = new Date()): string {
+  const target = new Date(now.getTime());
+  target.setHours(17, 45, 0, 0);
+  if (target.getTime() <= now.getTime()) {
+    target.setDate(target.getDate() + 1);
+  }
+  const yyyy = target.getFullYear();
+  const mm = String(target.getMonth() + 1).padStart(2, '0');
+  const dd = String(target.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}T17:45`;
+}
+
+/**
+ * Parse a fetched Post object into prefilled Composer state for ?repurpose=<postId>.
+ */
+export function extractRepurposeDraftData(post: any): {
+  topic: string;
+  drafts: Record<string, string>;
+  platforms: string[];
+  mediaUrl: string;
+  mediaType: 'IMAGE' | 'VIDEO' | null;
+  tone?: string;
+} {
+  const drafts: Record<string, string> = {};
+  let topic = '';
+  const rawContent = String(post?.content || '');
+
+  if (rawContent.trim().startsWith('{')) {
+    try {
+      const parsed = JSON.parse(rawContent);
+      Object.entries(parsed).forEach(([k, v]) => {
+        if (!k.startsWith('_') && typeof v === 'string' && v.trim()) {
+          drafts[k.toUpperCase()] = v;
+        }
+      });
+      topic = Object.values(drafts)[0] || '';
+    } catch {
+      topic = rawContent;
+    }
+  } else {
+    topic = rawContent;
+  }
+
+  const platforms = Array.isArray(post?.targetPlatforms)
+    ? post.targetPlatforms.map((p: string) => String(p).toUpperCase())
+    : [];
+
+  if (Object.keys(drafts).length === 0 && topic && platforms.length > 0) {
+    platforms.forEach((p: string) => {
+      drafts[p] = topic;
+    });
+  }
+
+  const mediaUrls = Array.isArray(post?.mediaUrls) ? post.mediaUrls : [];
+  const mediaUrl = mediaUrls[0] || '';
+  const rawMediaType = String(post?.mediaType || '').toUpperCase();
+  const mediaType: 'IMAGE' | 'VIDEO' | null =
+    rawMediaType === 'VIDEO' ? 'VIDEO' : mediaUrl ? 'IMAGE' : null;
+
+  return {
+    topic,
+    drafts,
+    platforms,
+    mediaUrl,
+    mediaType,
+    ...(post?.tone ? { tone: String(post.tone).toUpperCase() } : {}),
+  };
+}

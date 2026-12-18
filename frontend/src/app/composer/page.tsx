@@ -65,6 +65,11 @@ import {
   type PlatformDefinition,
 } from '@/config/platforms';
 import { SOCIAL_PLATFORMS, DEFAULT_ALLOWED_PLATFORMS, ALL_PLATFORMS, type PlatformKey, IMAGE_ASPECT_RATIOS, type ImageAspectRatio, ASPECT_RATIO_PRESETS } from '@/constants/platforms';
+import {
+  extractPlaceholdersFromResponse,
+  getNextPeakScheduleValue,
+  extractRepurposeDraftData,
+} from '@/utils/composerHelpers';
 import accountEvents from '@/utils/accountEvents';
 import socketClient from '@/utils/socket';
 import { STORAGE_KEYS } from '@/config/constants';
@@ -206,14 +211,26 @@ export default function ComposerPage() {
   const [connectedAccounts, setConnectedAccounts] = useState<SocialAccount[]>([]);
   const [selectedAccountIds, setSelectedAccountIds] = useState<string[]>([]);
 
+  const [connectedPlatforms, setConnectedPlatforms] = useState<PlatformKey[]>([]);
+  const [allowedPlatforms, setAllowedPlatforms] = useState<PlatformKey[]>([...DEFAULT_ALLOWED_PLATFORMS]);
+  const [loadingAccounts, setLoadingAccounts] = useState(true);
+  const [initialChecked, setInitialChecked] = useState(false);
+
+  const [scheduledDate, setScheduledDate] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [showFirstCommentDrawer, setShowFirstCommentDrawer] = useState(false);
+  const toast = useToast();
+  const isFetchingRef = useRef(false);
+
   useEffect(() => {
     const fetchPlaceholders = async () => {
       try {
         const res = await ApiService.get('/api/placeholders');
-        if (res.data && Array.isArray(res.data.placeholders) && res.data.placeholders.length > 0) {
-          setSavedPlaceholders(res.data.placeholders);
+        const placeholdersList = extractPlaceholdersFromResponse(res);
+        if (placeholdersList.length > 0) {
+          setSavedPlaceholders(placeholdersList);
           const map: Record<string, string> = {};
-          res.data.placeholders.forEach((p: UserPlaceholder) => {
+          placeholdersList.forEach((p: UserPlaceholder) => {
             if (p.value) map[p.name.toUpperCase()] = p.value;
           });
           setVariableValues(map);
@@ -244,6 +261,8 @@ export default function ComposerPage() {
       const hookParam = params.get('hook');
       const tagsParam = params.get('tags');
       const scheduleTimeParam = params.get('scheduleTime');
+      const scheduleParam = params.get('schedule');
+      const repurposeParam = params.get('repurpose');
 
       if (promptParam) {
         setTopic(promptParam);
@@ -265,14 +284,39 @@ export default function ComposerPage() {
         toast.info('Trending hashtags appended');
       }
 
-      if (scheduleTimeParam === 'today-peak') {
+      if (scheduleTimeParam === 'today-peak' || scheduleParam === 'peak') {
         setPublishMode('SCHEDULE');
-        const now = new Date();
-        const yyyy = now.getFullYear();
-        const mm = String(now.getMonth() + 1).padStart(2, '0');
-        const dd = String(now.getDate()).padStart(2, '0');
-        setScheduledDate(`${yyyy}-${mm}-${dd}T17:45`);
-        toast.info('Auto-filled with Today 5:45 PM Peak Window');
+        setScheduledDate(getNextPeakScheduleValue());
+        toast.info('Auto-filled with 5:45 PM Peak Window');
+      }
+
+      if (repurposeParam) {
+        ApiService.getPostById(repurposeParam)
+          .then((post) => {
+            if (!post) return;
+            const repurposed = extractRepurposeDraftData(post);
+            if (repurposed.topic) {
+              setTopic(repurposed.topic);
+              dispatch(setTopicAction(repurposed.topic));
+            }
+            if (Object.keys(repurposed.drafts).length > 0) {
+              dispatch(setAllDraftsAction(repurposed.drafts));
+            }
+            if (repurposed.platforms.length > 0) {
+              dispatch(setSelectedPlatforms(repurposed.platforms as PlatformKey[]));
+            }
+            if (repurposed.mediaUrl) {
+              setMediaFileUrl(repurposed.mediaUrl);
+              setMediaType(repurposed.mediaType);
+            }
+            if (repurposed.tone) {
+              dispatch(setToneAction(repurposed.tone));
+            }
+            toast.info('Post loaded into composer to repurpose');
+          })
+          .catch((err) => {
+            console.warn('[Composer] Could not load post to repurpose:', err);
+          });
       }
     }
   }, []);
@@ -415,16 +459,7 @@ export default function ComposerPage() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [showCardMenu]);
 
-  const [connectedPlatforms, setConnectedPlatforms] = useState<PlatformKey[]>([]);
-  const [allowedPlatforms, setAllowedPlatforms] = useState<PlatformKey[]>([...DEFAULT_ALLOWED_PLATFORMS]);
-  const [loadingAccounts, setLoadingAccounts] = useState(true);
-  const [initialChecked, setInitialChecked] = useState(false);
-
-  const [scheduledDate, setScheduledDate] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [showFirstCommentDrawer, setShowFirstCommentDrawer] = useState(false);
-  const toast = useToast();
-  const isFetchingRef = useRef(false);
+  // User timezone helper
 
   const userTimezone = typeof Intl !== 'undefined' ? Intl.DateTimeFormat().resolvedOptions().timeZone : 'Asia/Kolkata';
 
