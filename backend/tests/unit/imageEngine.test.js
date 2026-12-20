@@ -4,6 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import sharp from 'sharp';
 import { ImageService } from '../../src/services/ai/imageService.js';
+import { IMAGE_PROVIDER } from '../../src/config/constants.js';
 import { extractBrandAndVisualIntentWithAI, extractBrandFromContent } from '../../src/utils/brandExtractor.js';
 import { optimizePostForPlatforms } from '../../src/services/aiService.js';
 
@@ -169,6 +170,22 @@ describe('Image Engine & Brand Extractor Unit Tests', () => {
       assert.ok(rawArtResult, 'Must return visual result');
       assert.strictEqual(rawArtResult.success, true);
       assert.ok(rawArtResult.imageUrl, 'Image URL must be valid');
+    });
+
+    it('should route engine = BRANDED_CARD directly to Sharp branded infographic generator', async () => {
+      const cardResult = await ImageService.generatePostVisual({
+        topic: 'Daily AI Tool Spotlight',
+        brandName: 'OmniSync',
+        content: 'How developer workflows speed up with focused AI reviews.',
+        aspectRatio: '1:1',
+        engine: 'BRANDED_CARD',
+        visualStyle: 'STUDIO_DARK',
+      });
+
+      assert.ok(cardResult, 'Branded card result should exist');
+      assert.strictEqual(cardResult.success, true);
+      assert.strictEqual(cardResult.provider, IMAGE_PROVIDER.BRANDED_CARD);
+      assert.ok(cardResult.imageUrl.startsWith('/uploads/images/'));
     });
   });
 

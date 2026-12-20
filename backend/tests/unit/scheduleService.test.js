@@ -4,6 +4,9 @@ import ScheduleService, {
   SCHEDULER_FEATURE_KEY,
   buildPendingSchedulePostWhere,
   buildScheduleDiversityPrompt,
+  normalizeScheduleStyleConfig,
+  normalizeScheduleImageConfig,
+  mapStyleConfigToAiOptions,
 } from '../../src/services/scheduleService.js';
 import {
   normalizeJourneyPlan,
@@ -117,5 +120,42 @@ describe('ScheduleService Unit Tests', () => {
     assert.strictEqual(activeCtx.phase.name, 'Phase 2: Mechanism');
     assert.strictEqual(activeCtx.dayInPhase, 1);
     assert.strictEqual(activeCtx.previousContinuity, 'Hook Day 2');
+  });
+
+  test('normalizeScheduleStyleConfig, normalizeScheduleImageConfig, and mapStyleConfigToAiOptions map UI controls faithfully', () => {
+    const style = normalizeScheduleStyleConfig({
+      formatStyle: 'PARAGRAPHS',
+      contentLength: 'SHORT',
+      emojiDensity: 'LOW',
+      hashtagCount: 'FEW',
+    });
+    assert.deepStrictEqual(style, {
+      formatStyle: 'PARAGRAPHS',
+      contentLength: 'SHORT',
+      emojiDensity: 'LOW',
+      hashtagCount: 'FEW',
+    });
+
+    assert.deepStrictEqual(mapStyleConfigToAiOptions(style), {
+      formatStyle: 'PARAGRAPHS',
+      contentLength: 'CONCISE',
+      emojiDensity: 'MINIMAL',
+      hashtagCount: 'MINIMAL',
+    });
+
+    const imageCfg = normalizeScheduleImageConfig({
+      engine: 'BRANDED_CARD',
+      visualStyle: 'STUDIO_DARK',
+      aspectRatio: '16:9',
+      customVisualPrompt: '  Minimal dark code dashboard  ',
+      renderTypography: false,
+    });
+    assert.deepStrictEqual(imageCfg, {
+      engine: 'BRANDED_CARD',
+      visualStyle: 'STUDIO_DARK',
+      aspectRatio: '16:9',
+      customVisualPrompt: 'Minimal dark code dashboard',
+      renderTypography: false,
+    });
   });
 });

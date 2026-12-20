@@ -55,6 +55,68 @@ export function buildScheduleDiversityPrompt({ context = '', allExcludedBrands =
   return lines.join('\n');
 }
 
+const VALID_STYLE_FORMATS = new Set(['DYNAMIC_AUTO', 'PARAGRAPHS', 'BULLETS', 'ONE_LINERS', 'CAROUSEL', 'THREAD', 'SINGLE']);
+const VALID_STYLE_LENGTHS = new Set(['SHORT', 'BALANCED', 'LONG', 'CONCISE', 'LONG_FORM', 'DETAILED']);
+const VALID_EMOJI_DENSITIES = new Set(['NONE', 'LOW', 'MINIMAL', 'MEDIUM', 'HIGH']);
+const VALID_HASHTAG_COUNTS = new Set(['NONE', 'FEW', 'MINIMAL', 'MODERATE', 'RICH']);
+const VALID_IMAGE_ENGINES = new Set(['AUTO', 'FLUX', 'BRANDED_CARD']);
+const VALID_VISUAL_STYLES = new Set(['3D_SAAS', 'MINIMAL_LIGHT', 'STUDIO_DARK', 'EDITORIAL_PORTRAIT']);
+const VALID_ASPECT_RATIOS = new Set(['1:1', '16:9', '4:5']);
+
+export function normalizeScheduleStyleConfig(raw = {}) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const upperFmt = String(src.formatStyle || 'DYNAMIC_AUTO').toUpperCase();
+  const upperLen = String(src.contentLength || 'BALANCED').toUpperCase();
+  const upperEmo = String(src.emojiDensity || 'LOW').toUpperCase();
+  const upperTag = String(src.hashtagCount || 'NONE').toUpperCase();
+  return {
+    formatStyle: VALID_STYLE_FORMATS.has(upperFmt) ? upperFmt : 'DYNAMIC_AUTO',
+    contentLength: VALID_STYLE_LENGTHS.has(upperLen) ? upperLen : 'BALANCED',
+    emojiDensity: VALID_EMOJI_DENSITIES.has(upperEmo) ? upperEmo : 'LOW',
+    hashtagCount: VALID_HASHTAG_COUNTS.has(upperTag) ? upperTag : 'NONE',
+  };
+}
+
+export function normalizeScheduleImageConfig(raw = {}) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const upperEngine = String(src.engine || 'AUTO').toUpperCase();
+  const upperStyle = String(src.visualStyle || '3D_SAAS').toUpperCase();
+  const ratio = String(src.aspectRatio || '1:1');
+  return {
+    engine: VALID_IMAGE_ENGINES.has(upperEngine) ? upperEngine : 'AUTO',
+    visualStyle: VALID_VISUAL_STYLES.has(upperStyle) ? upperStyle : '3D_SAAS',
+    aspectRatio: VALID_ASPECT_RATIOS.has(ratio) ? ratio : '1:1',
+    customVisualPrompt: typeof src.customVisualPrompt === 'string' ? src.customVisualPrompt.trim().slice(0, 350) : '',
+    renderTypography: src.renderTypography !== false,
+  };
+}
+
+export function mapStyleConfigToAiOptions(styleConfig = {}) {
+  const normalized = normalizeScheduleStyleConfig(styleConfig);
+  const lengthMap = { SHORT: 'CONCISE', CONCISE: 'CONCISE', LONG: 'LONG_FORM', LONG_FORM: 'LONG_FORM', DETAILED: 'DETAILED' };
+  const emojiMap = { LOW: 'MINIMAL', MINIMAL: 'MINIMAL', NONE: 'NONE', MEDIUM: 'MEDIUM', HIGH: 'HIGH' };
+  const hashtagMap = { FEW: 'MINIMAL', MINIMAL: 'MINIMAL', NONE: 'NONE', MODERATE: 'MODERATE', RICH: 'RICH' };
+  return {
+    formatStyle: normalized.formatStyle === 'DYNAMIC_AUTO' ? 'SINGLE' : normalized.formatStyle,
+    contentLength: lengthMap[normalized.contentLength] || 'BALANCED',
+    emojiDensity: emojiMap[normalized.emojiDensity] || 'MINIMAL',
+    hashtagCount: hashtagMap[normalized.hashtagCount] || 'NONE',
+  };
+}
+
+function formatScheduleRecord(sched) {
+  if (!sched) return null;
+  const mem = sched.campaignMemory && typeof sched.campaignMemory === 'object' ? sched.campaignMemory : {};
+  return {
+    ...sched,
+    targetAccountIds: mem._targetAccountIds || [],
+    journeyPlan: mem._journeyPlan || null,
+    voiceSamples: mem._voiceSamples || [],
+    styleConfig: normalizeScheduleStyleConfig(mem._styleConfig),
+    imageConfig: normalizeScheduleImageConfig(mem._imageConfig),
+  };
+}
+
 export class ScheduleService {
   /**
    * Check if Scheduling Dispatcher feature is enabled by Admin globally.
@@ -86,12 +148,7 @@ export class ScheduleService {
         orderBy: { createdAt: 'desc' },
       })
     );
-    return schedules.map(s => ({
-      ...s,
-      targetAccountIds: s.campaignMemory?._targetAccountIds || [],
-      journeyPlan: s.campaignMemory?._journeyPlan || null,
-      voiceSamples: s.campaignMemory?._voiceSamples || [],
-    }));
+    return schedules.map(formatScheduleRecord);
   }
 
   /**
@@ -101,13 +158,7 @@ export class ScheduleService {
     const sched = await prisma.automationSchedule.findFirst({
       where: { id, userId },
     });
-    if (!sched) return null;
-    return {
-      ...sched,
-      targetAccountIds: sched.campaignMemory?._targetAccountIds || [],
-      journeyPlan: sched.campaignMemory?._journeyPlan || null,
-      voiceSamples: sched.campaignMemory?._voiceSamples || [],
-    };
+    return formatScheduleRecord(sched);
   }
 
   /**
@@ -132,6 +183,8 @@ export class ScheduleService {
       customImageUrl,
       journeyPlan,
       voiceSamples,
+      styleConfig,
+      imageConfig,
     } = data;
 
     const memory = CampaignMemoryService.getDefaultMemory(null, name || 'Automated Daily Pulse');
@@ -147,6 +200,12 @@ export class ScheduleService {
         .map((s) => String(s || '').trim().slice(0, 1200))
         .filter((s) => s.length >= 15)
         .slice(0, 5);
+    }
+    if (styleConfig) {
+      memory._styleConfig = normalizeScheduleStyleConfig(styleConfig);
+    }
+    if (imageConfig) {
+      memory._imageConfig = normalizeScheduleImageConfig(imageConfig);
     }
 
     const result = await prisma.automationSchedule.create({
@@ -173,12 +232,7 @@ export class ScheduleService {
       },
     });
     await CacheService.del(CACHE_KEYS.USER_SCHEDULES(userId));
-    return {
-      ...result,
-      targetAccountIds: result.campaignMemory?._targetAccountIds || [],
-      journeyPlan: result.campaignMemory?._journeyPlan || null,
-      voiceSamples: result.campaignMemory?._voiceSamples || [],
-    };
+    return formatScheduleRecord(result);
   }
 
   /**
@@ -203,6 +257,12 @@ export class ScheduleService {
           ? data.voiceSamples.map((s) => String(s || '').trim().slice(0, 1200)).filter((s) => s.length >= 15).slice(0, 5)
           : [];
       }
+      if (data.styleConfig !== undefined) {
+        updatedMemory._styleConfig = normalizeScheduleStyleConfig(data.styleConfig);
+      }
+      if (data.imageConfig !== undefined) {
+        updatedMemory._imageConfig = normalizeScheduleImageConfig(data.imageConfig);
+      }
     }
 
     const updated = await prisma.automationSchedule.update({
@@ -226,12 +286,7 @@ export class ScheduleService {
     });
     await CacheService.del(CACHE_KEYS.USER_SCHEDULES(userId));
     await CacheService.del(CACHE_KEYS.CAMPAIGN_MEMORY(id));
-    return {
-      ...updated,
-      targetAccountIds: updated.campaignMemory?._targetAccountIds || [],
-      journeyPlan: updated.campaignMemory?._journeyPlan || null,
-      voiceSamples: updated.campaignMemory?._voiceSamples || [],
-    };
+    return formatScheduleRecord(updated);
   }
 
   /**
@@ -321,14 +376,23 @@ export class ScheduleService {
 
     const activeJourney = resolveActiveJourneyContext(memoryContract);
     const voiceSamples = Array.isArray(memoryContract?._voiceSamples) ? memoryContract._voiceSamples : [];
+    const aiStyleOptions = mapStyleConfigToAiOptions(schedule.styleConfig);
+    const imageCfg = normalizeScheduleImageConfig(schedule.imageConfig);
 
     // 3. Generate AI content with OmniBrain anti-repetition memory, Voice DNA, & Active Phase
     const isImageRequested = schedule.includeImage || schedule.imageMode === 'AI_FLUX';
+    const resolvedFormat =
+      aiStyleOptions.formatStyle && aiStyleOptions.formatStyle !== 'SINGLE'
+        ? aiStyleOptions.formatStyle
+        : activeJourney?.phase?.preferredFormat || 'SINGLE';
     const aiResult = await generatePostContent({
       prompt: context,
       platform: schedule.targetPlatforms[0] || 'GENERAL',
       tone: activeJourney?.phase?.toneHint || schedule.tone || 'ENGAGING',
-      formatStyle: activeJourney?.phase?.preferredFormat || 'SINGLE',
+      formatStyle: resolvedFormat,
+      contentLength: aiStyleOptions.contentLength,
+      emojiDensity: aiStyleOptions.emojiDensity,
+      hashtagCount: aiStyleOptions.hashtagCount,
       brandContext: context,
       contentSummary: memorySummaryStr,
       includeImage: isImageRequested,
@@ -436,11 +500,15 @@ export class ScheduleService {
     if (schedule.includeImage || schedule.imageMode === 'AI_FLUX') {
       try {
         const visualRes = await ImageService.generatePostVisual({
-          topic: schedule.name,
+          topic: imageCfg.customVisualPrompt || context || schedule.name,
           brandName: detectedBrand,
           content: aiResult.content,
           visualMeta: aiResult.visualMeta, // ZERO extra AI call - single-pass synthesis!
           tone: schedule.tone,
+          renderTypography: imageCfg.renderTypography,
+          aspectRatio: imageCfg.aspectRatio,
+          engine: imageCfg.engine,
+          visualStyle: imageCfg.visualStyle,
         });
         if (visualRes && visualRes.imageUrl) {
           postMediaUrls = [visualRes.imageUrl];

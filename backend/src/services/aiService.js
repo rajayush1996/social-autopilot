@@ -863,11 +863,26 @@ function generateMockPostContent({ prompt, platform, tone, emojiDensity, hashtag
 }
 
 /**
+ * Strip markdown prompt-engineering commentary (e.g. "Why this Prompt works", divider lines)
+ * so enhanced prompts and raw inputs remain clean executable instructions.
+ */
+export function sanitizePromptInstruction(text) {
+  if (!text) return '';
+  let cleaned = String(text).trim();
+  // Remove markdown horizontal divider commentary ("──────" / "---" followed by "Why this Prompt works...")
+  cleaned = cleaned.replace(/(?:\r?\n)+\s*(?:[─\-_=]{3,}\s*(?:\r?\n)*)?#{1,6}\s*(?:🌟\s*)?Why this Prompt works[\s\S]*/i, '').trim();
+  cleaned = cleaned.replace(/(?:\r?\n)+\s*(?:🌟\s*)?Why this Prompt works(?:\s+\d+%\s+better)?\s*:[\s\S]*/i, '').trim();
+  // Remove standalone divider lines left behind
+  cleaned = cleaned.replace(/\n\s*[─]{3,}\s*$/g, '').trim();
+  return cleaned;
+}
+
+/**
  * Helper: Recursively unwrap nested prompt enhancement strings to extract true core thought.
  */
 function extractCoreThought(text) {
   if (!text) return '';
-  let cleaned = text.trim();
+  let cleaned = sanitizePromptInstruction(text);
   // Strip any existing [PROMPT DIRECTIVE] blocks to prevent recursive duplication
   cleaned = cleaned.replace(/\n*\[PROMPT DIRECTIVE\]:[\s\S]*/gi, '').trim();
   
@@ -1019,8 +1034,8 @@ export async function enhancePrompt({ rawThought, platform = 'GENERAL', tone = '
           role: 'system',
           content: `You are an expert Social Media Copywriting & Viral Growth Strategist.
 Your task is to take a user's rough topic for ${platform} (${tone} tone) and return a JSON object with:
-1. "enhancedPrompt": A polished, high-converting social media prompt instructing the AI to write in authentic voice with a scroll-stopping hook, clean line breaks, and an engaging closing discussion question. If the topic is spiritual/devotional, craft an authentic spiritual reflection prompt—NEVER frame it as a tech company or startup.
-2. "angles": Exactly 3 tailored, actionable prompt angle variations specifically for this topic's domain (e.g. if spiritual: Devotional Reflection, Mindfulness Wisdom, Sacred Meaning; if business/startup: Founder Story, Contrarian Take, Actionable Framework; if personal growth: Habit Shift, Reality Check, Step-by-step Guide).
+1. "enhancedPrompt": A crisp, natural, executable instruction for our OmniBrain writer (2-4 concise sentences). Specify a concrete everyday angle rotation rule and natural human voice. NEVER include markdown headings ("### Why this prompt works"), divider bars ("──────"), meta-commentary explaining why the prompt works, bracketed fill-in placeholders ("[Tool Name]"), rigid emoji templates ("🚀 ... 💡 ... ⚡ ... 🛠️ ..."), or hashtag lists inside the prompt itself. If the topic is spiritual/devotional, craft an authentic spiritual reflection prompt—NEVER frame it as a tech company or startup.
+2. "angles": Exactly 3 tailored, actionable prompt angle variations specifically for this topic's domain (e.g. if spiritual: Devotional Reflection, Mindfulness Wisdom, Sacred Meaning; if business/startup: Founder Story, Contrarian Take, Actionable Framework; if personal growth: Habit Shift, Reality Check, Step-by-step Guide). Every angle's "prompt" must also be clean creative direction with zero markdown headers or meta-commentary.
 
 CRITICAL: Preserve all __PLACEHOLDER_X__ tokens EXACTLY as they are.
 
@@ -1045,10 +1060,12 @@ Return ONLY valid JSON matching this schema:
     });
 
     const parsed = JSON.parse(response.choices[0]?.message?.content || '{}');
-    const enhanced = unmaskPlaceholders(parsed.enhancedPrompt || maskedText, placeholders);
+    const enhanced = sanitizePromptInstruction(
+      unmaskPlaceholders(parsed.enhancedPrompt || maskedText, placeholders)
+    );
     const angles = (parsed.angles && parsed.angles.length > 0 ? parsed.angles : generateFallbackAngles(cleanThought)).map((a) => ({
       ...a,
-      prompt: unmaskPlaceholders(a.prompt, placeholders),
+      prompt: sanitizePromptInstruction(unmaskPlaceholders(a.prompt, placeholders)),
     }));
 
     return {

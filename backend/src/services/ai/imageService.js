@@ -50,6 +50,13 @@ const wrapTextIntoLines = (text, maxCharsPerLine = 26, maxLines = 4) => {
   return lines;
 };
 
+export const VISUAL_STYLE_MODIFIERS = Object.freeze({
+  '3D_SAAS': 'isometric 3D product architecture visual, clean glass UI depth, indigo and electric cyan lighting, ultra-sharp editorial render',
+  MINIMAL_LIGHT: 'clean daylight minimalist workspace photography, warm natural light, modern desk setup, Scandinavian editorial aesthetic',
+  STUDIO_DARK: 'sleek dark mode studio composition, crisp code/data texture, deep slate surfaces, subtle cobalt rim light',
+  EDITORIAL_PORTRAIT: 'clean architectural studio photography, shallow depth of field, soft editorial lighting, grounded documentary composition',
+});
+
 export class ImageService {
   /**
    * Generates a sleek, high-contrast branded 1080x1080 SVG/PNG visual card locally using Sharp
@@ -355,7 +362,17 @@ export class ImageService {
   /**
    * Main High-Level AI Visual Generator with Multi-Tier Strategy (Flux -> DALL-E -> Branded Card)
    */
-  static async generatePostVisual({ topic, brandName, content = '', visualMeta = null, tone = 'ENGAGING', renderTypography = true, aspectRatio = IMAGE_ASPECT_RATIO.SQUARE }) {
+  static async generatePostVisual({
+    topic,
+    brandName,
+    content = '',
+    visualMeta = null,
+    tone = 'ENGAGING',
+    renderTypography = true,
+    aspectRatio = IMAGE_ASPECT_RATIO.SQUARE,
+    engine = 'AUTO',
+    visualStyle = '',
+  }) {
     // 1. If visualMeta was already provided from Single-Pass text generation, use it directly (0 EXTRA AI CALLS!)
     const intentMeta = visualMeta || await extractBrandAndVisualIntentWithAI({ content, topic, tone });
     const resolvedBrand = brandName || intentMeta.brandName;
@@ -365,12 +382,29 @@ export class ImageService {
     if (topic && topic.trim().length > 15 && !topic.toLowerCase().startsWith('write a') && !topic.toLowerCase().startsWith('create a')) {
       visualPrompt = `${topic.trim()}. High-resolution 8k digital render, clean lighting, professional studio aesthetic. Zero distorted text.`;
     }
+    const styleModifier = VISUAL_STYLE_MODIFIERS[String(visualStyle || '').toUpperCase()];
+    if (styleModifier) {
+      visualPrompt = `${visualPrompt || visualSubject}. Style direction: ${styleModifier}. Zero distorted text.`;
+    }
 
-    logger.info(`[ImageService] 🪄 Visual Generation Target -> Brand: "${resolvedBrand || 'None'}", Subject: "${visualSubject}", Niche: "${intentMeta.niche}" | Ratio: ${aspectRatio} | Prompt: "${(visualPrompt || '').slice(0, 70)}..."`);
+    const normalizedEngine = String(engine || 'AUTO').toUpperCase();
+    logger.info(`[ImageService] 🪄 Visual Generation Target -> Engine: ${normalizedEngine}, Style: ${visualStyle || 'Default'}, Brand: "${resolvedBrand || 'None'}", Subject: "${visualSubject}", Niche: "${intentMeta.niche}" | Ratio: ${aspectRatio}`);
 
     const lines = content.split('\n').map(l => l.trim()).filter(Boolean);
     const hookText = lines[0] || '';
     const takeaways = lines.filter(l => /(?:📌|🎯|💡|\b\d+\.\s+)/.test(l));
+
+    // Fast path when user explicitly picks Instant Branded Infographic Card engine
+    if (normalizedEngine === 'BRANDED_CARD') {
+      const cardResult = await this.generateBrandedGraphicCard({
+        topic,
+        brandName: resolvedBrand || visualSubject,
+        hookText: intentMeta?.heroHook || hookText,
+        takeaways,
+        aspectRatio,
+      });
+      if (cardResult) return cardResult;
+    }
 
     // 1. First Priority: Fal.ai Flux.1 Schnell (Fastest 0.15s, Ultra-HD, lowest cost: $0.0035)
     const fluxResult = await this.generateFluxVisual({ visualPrompt, visualSubject, aspectRatio });

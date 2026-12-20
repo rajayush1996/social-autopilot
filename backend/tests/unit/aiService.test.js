@@ -9,6 +9,7 @@ import {
   resolveNaturalPlatformDefaults,
   buildVoiceDnaAndJourneyDirective,
   auditAiSlopSignals,
+  sanitizePromptInstruction,
 } from '../../src/services/aiService.js';
 
 describe('AI Service & OmniBrain Unit Tests', () => {
@@ -159,5 +160,18 @@ describe('AI Service & OmniBrain Unit Tests', () => {
     // Ensure ZERO occurrences of raw '[PROMPT DIRECTIVE]' bracket tags
     const directiveMatches = promptText.match(/\[PROMPT DIRECTIVE\]/gi) || [];
     assert.strictEqual(directiveMatches.length, 0, 'Enhanced prompt should be natural English without raw bracket directive tags');
+  });
+
+  it('sanitizePromptInstruction strips markdown dividers and "Why this Prompt works" meta commentary', () => {
+    const dirtyPrompt = `Share one concrete AI developer tool per day with authentic workflow lessons.
+──────
+### 🌟 Why this Prompt works 100% better:
+1. Explicit Negative Constraint: avoids schedules.
+2. Structured Daily Format.`;
+
+    const sanitized = sanitizePromptInstruction(dirtyPrompt);
+    assert.strictEqual(sanitized, 'Share one concrete AI developer tool per day with authentic workflow lessons.');
+    assert.strictEqual(sanitized.includes('Why this Prompt works'), false);
+    assert.strictEqual(sanitized.includes('──────'), false);
   });
 });

@@ -678,7 +678,16 @@ export const regeneratePostImage = catchAsync(async (req, res) => {
  * Controller: Generate a live sample Flux visual graphic from a prompt
  */
 export const generateSampleVisual = catchAsync(async (req, res) => {
-  const { topic, brandName, content = '', tone = 'ENGAGING', renderTypography = true, aspectRatio = IMAGE_ASPECT_RATIO.SQUARE } = req.body;
+  const {
+    topic,
+    brandName,
+    content = '',
+    tone = 'ENGAGING',
+    renderTypography = true,
+    aspectRatio = IMAGE_ASPECT_RATIO.SQUARE,
+    engine = 'AUTO',
+    visualStyle = '',
+  } = req.body;
   const userId = req.user?.id;
 
   let resolvedBrand = brandName;
@@ -710,6 +719,8 @@ export const generateSampleVisual = catchAsync(async (req, res) => {
     tone,
     renderTypography,
     aspectRatio,
+    engine,
+    visualStyle,
   });
 
   if (!visualRes || !visualRes.imageUrl) {

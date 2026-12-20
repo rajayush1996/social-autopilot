@@ -4,6 +4,7 @@ import { API_ENDPOINTS } from '@/config/constants';
 import type { PlatformId } from '@/config/platforms';
 import { IMAGE_ASPECT_RATIOS, type ImageAspectRatio } from '@/constants/platforms';
 import type { JourneyPlanOption, ScanDocumentsResponse } from '@/utils/omniBrainHelpers';
+import type { ScheduleStyleConfig, ScheduleImageConfig } from '@/utils/scheduleHelpers';
 
 export interface FeatureConfig {
   id: string;
@@ -32,6 +33,8 @@ export interface AutomationSchedule {
   customImageUrl?: string | null;
   journeyPlan?: JourneyPlanOption | null;
   voiceSamples?: string[];
+  styleConfig?: ScheduleStyleConfig;
+  imageConfig?: ScheduleImageConfig;
   lastDraftAt?: string;
   lastRunAt?: string;
   nextRunAt?: string;
@@ -730,7 +733,8 @@ export class ApiService {
     content?: string,
     tone?: string,
     renderTypography: boolean = true,
-    aspectRatio: ImageAspectRatio = IMAGE_ASPECT_RATIOS.SQUARE
+    aspectRatio: ImageAspectRatio = IMAGE_ASPECT_RATIOS.SQUARE,
+    options?: { engine?: 'AUTO' | 'FLUX' | 'BRANDED_CARD'; visualStyle?: string }
   ): Promise<{ imageUrl: string; provider: string }> {
     const response = await apiClient.post('/api/posts/sample-visual', {
       topic,
@@ -739,6 +743,8 @@ export class ApiService {
       tone,
       renderTypography,
       aspectRatio,
+      ...(options?.engine ? { engine: options.engine } : {}),
+      ...(options?.visualStyle ? { visualStyle: options.visualStyle } : {}),
     });
     return response.data?.data;
   }

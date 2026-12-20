@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { 
   AlarmClock, 
@@ -32,7 +32,16 @@ import PlatformIcon from '@/components/PlatformIcon';
 import ChannelTargetChips from '@/components/ChannelTargetChips';
 import { SocialAccount } from '@/lib/api';
 import { getReviewPipelineNarrative } from '@/utils/date';
-import { findPendingPostForSchedule } from '@/utils/scheduleHelpers';
+import {
+  findPendingPostForSchedule,
+  IMAGE_ENGINE_OPTIONS,
+  IMAGE_STYLE_PRESETS,
+  IMAGE_ASPECT_OPTIONS,
+  resolveInitialStyleConfig,
+  resolveInitialImageConfig,
+  buildEffectiveVisualPrompt,
+  type ScheduleImageConfig,
+} from '@/utils/scheduleHelpers';
 import OmniBrainJourneyPlanner from '@/components/OmniBrainJourneyPlanner';
 import { useIsClient } from '@/utils/useIsClient';
 import { getErrorMessage } from '@/utils/errorHelpers';
@@ -70,7 +79,7 @@ const TONES = [
 ];
 
 // 🌟 UNIFIED VISUAL MEDIA STUDIO & BATCH BUNDLE ENGINE
-export function CampaignCreativeStudio({ 
+export function CampaignCreativeStudio({
   onImageClick,
   onDurationChange,
   campaignTopic = '',
@@ -80,10 +89,12 @@ export function CampaignCreativeStudio({
   onCustomImageUrlChange,
   uploadingMedia = false,
   onUploadCustomMedia,
+  imageConfig,
+  onImageConfigChange,
   assets,
-  onAssetsUpdate
-}: { 
-  onImageClick: (url: string, title: string) => void; 
+  onAssetsUpdate,
+}: {
+  onImageClick: (url: string, title: string) => void;
   onDurationChange?: (days: number) => void;
   campaignTopic?: string;
   imageMode: 'AI_FLUX' | 'CUSTOM_UPLOAD' | 'NONE';
@@ -92,6 +103,8 @@ export function CampaignCreativeStudio({
   onCustomImageUrlChange: (url: string) => void;
   uploadingMedia?: boolean;
   onUploadCustomMedia: (file: File) => void;
+  imageConfig: ScheduleImageConfig;
+  onImageConfigChange: (next: ScheduleImageConfig) => void;
   assets: Array<{ day: number; url: string; prompt: string }>;
   onAssetsUpdate: (assets: Array<{ day: number; url: string; prompt: string }>) => void;
 }) {
@@ -100,39 +113,70 @@ export function CampaignCreativeStudio({
   const [selectedDays, setSelectedDays] = useState<number>(15);
 
   const toast = useToast();
+  const selectedEngineMeta =
+    IMAGE_ENGINE_OPTIONS.find((opt) => opt.id === imageConfig.engine) || IMAGE_ENGINE_OPTIONS[0];
 
   const handleGenerateFluxAssets = async () => {
     setGeneratingVisual(true);
     try {
-      const baseTopic = campaignTopic.trim() || 'Modern High-Scale SaaS Architecture & AI Automation';
-      
+      const baseTopic = buildEffectiveVisualPrompt(
+        campaignTopic,
+        imageConfig.customVisualPrompt,
+        imageConfig.visualStyle
+      );
+
       if (aiVisualSubMode === 'DYNAMIC') {
-        const res = await ApiService.generateSampleVisual(baseTopic);
+        const res = await ApiService.generateSampleVisual(
+          baseTopic,
+          undefined,
+          campaignTopic || baseTopic,
+          undefined,
+          imageConfig.renderTypography,
+          imageConfig.aspectRatio,
+          {
+            engine: imageConfig.engine,
+            visualStyle: imageConfig.visualStyle,
+          }
+        );
         if (res && res.imageUrl) {
-          onAssetsUpdate([{
-            day: 1,
-            url: res.imageUrl,
-            prompt: baseTopic,
-          }]);
-          toast.success('Sample visual generated');
+          onAssetsUpdate([
+            {
+              day: 1,
+              url: res.imageUrl,
+              prompt: baseTopic,
+            },
+          ]);
+          toast.success(`Sample visual generated (${res.provider || selectedEngineMeta.label})`);
         }
       } else {
-        // Generate primary Flux visual
-        const primaryRes = await ApiService.generateSampleVisual(baseTopic);
-        const primaryUrl = primaryRes?.imageUrl || 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=800&auto=format&fit=crop&q=60';
-        
+        const primaryRes = await ApiService.generateSampleVisual(
+          baseTopic,
+          undefined,
+          campaignTopic || baseTopic,
+          undefined,
+          imageConfig.renderTypography,
+          imageConfig.aspectRatio,
+          {
+            engine: imageConfig.engine,
+            visualStyle: imageConfig.visualStyle,
+          }
+        );
+        const primaryUrl =
+          primaryRes?.imageUrl ||
+          'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=800&auto=format&fit=crop&q=60';
+
         // Build the 7, 15, or 30-Day Batch Bundle
         const batchList = Array.from({ length: selectedDays }).map((_, i) => ({
           day: i + 1,
-          url: i === 0 ? primaryUrl : `${primaryUrl}&variation=${i + 1}`,
+          url: i === 0 ? primaryUrl : `${primaryUrl}${primaryUrl.includes('?') ? '&' : '?'}variation=${i + 1}`,
           prompt: `${baseTopic} - Day ${i + 1} Visual Theme`,
         }));
-        
+
         onAssetsUpdate(batchList);
         toast.success(`Generated ${selectedDays}-Day Campaign Visual Bundle`);
       }
     } catch {
-      toast.error('Failed to generate Flux visuals.');
+      toast.error('Failed to generate AI visuals.');
     } finally {
       setGeneratingVisual(false);
     }
@@ -277,9 +321,138 @@ export function CampaignCreativeStudio({
       )}
 
       {imageMode === 'AI_FLUX' && (
-        <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-4 space-y-3 shadow-xs">
+        <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-4 space-y-3.5 shadow-xs min-w-0">
+          {/* Image Engine & Provider Selector */}
+          <div className="space-y-1.5 min-w-0">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+                Image Engine
+              </span>
+              <span className="text-[10px] font-semibold text-[#2563EB]">
+                {selectedEngineMeta.badge}
+              </span>
+            </div>
+            <div className="flex items-center gap-2 overflow-x-auto pb-1 scroll-smooth">
+              {IMAGE_ENGINE_OPTIONS.map((eng) => {
+                const active = imageConfig.engine === eng.id;
+                return (
+                  <button
+                    key={eng.id}
+                    type="button"
+                    onClick={() => onImageConfigChange({ ...imageConfig, engine: eng.id })}
+                    className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                      active
+                        ? 'bg-[#2563EB] text-white border-[#2563EB] shadow-xs'
+                        : 'bg-[var(--bg-input)] text-[var(--text-secondary)] border-[var(--border-color)] hover:text-[var(--text-primary)] hover:border-[#2563EB]/40'
+                    }`}
+                  >
+                    {eng.label}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-[11px] text-[var(--text-secondary)] leading-snug">
+              {selectedEngineMeta.hint}
+            </p>
+          </div>
+
+          {/* Visual Style Presets & Aspect Ratio */}
+          <div className="space-y-2.5 pt-2 border-t border-[var(--border-color)] min-w-0">
+            <div className="space-y-1.5 min-w-0">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)] block">
+                Suggested Visual Styles
+              </span>
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scroll-smooth">
+                {IMAGE_STYLE_PRESETS.map((preset) => {
+                  const active = imageConfig.visualStyle === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() =>
+                        onImageConfigChange({
+                          ...imageConfig,
+                          visualStyle: preset.id,
+                        })
+                      }
+                      className={`min-h-[34px] px-3 py-1 rounded-xl border text-[11px] font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                        active
+                          ? 'bg-[#2563EB]/12 text-[#2563EB] border-[#2563EB]/40'
+                          : 'bg-[var(--bg-input)] text-[var(--text-secondary)] border-[var(--border-color)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                {IMAGE_ASPECT_OPTIONS.map((ratio) => (
+                  <button
+                    key={ratio.id}
+                    type="button"
+                    onClick={() => onImageConfigChange({ ...imageConfig, aspectRatio: ratio.id })}
+                    className={`min-h-[32px] px-2.5 py-1 rounded-lg border text-[11px] font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                      imageConfig.aspectRatio === ratio.id
+                        ? 'bg-[#2563EB] text-white border-[#2563EB]'
+                        : 'bg-[var(--bg-input)] text-[var(--text-secondary)] border-[var(--border-color)]'
+                    }`}
+                  >
+                    {ratio.label}
+                  </button>
+                ))}
+              </div>
+
+              <label className="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--text-secondary)] cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={imageConfig.renderTypography}
+                  onChange={(e) =>
+                    onImageConfigChange({ ...imageConfig, renderTypography: e.target.checked })
+                  }
+                  className="rounded border-[var(--border-color)] text-[#2563EB] focus:ring-[#2563EB]"
+                />
+                <span>Branded Text Overlay</span>
+              </label>
+            </div>
+
+            <div className="space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-[11px] font-bold text-[var(--text-secondary)] uppercase tracking-wider">
+                  Visual Prompt Direction (Optional)
+                </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const suggested = buildEffectiveVisualPrompt(
+                      campaignTopic,
+                      '',
+                      imageConfig.visualStyle
+                    );
+                    onImageConfigChange({ ...imageConfig, customVisualPrompt: suggested });
+                  }}
+                  className="text-[11px] font-bold text-[#2563EB] hover:underline cursor-pointer shrink-0"
+                >
+                  Suggest from Topic
+                </button>
+              </div>
+              <input
+                type="text"
+                value={imageConfig.customVisualPrompt}
+                onChange={(e) =>
+                  onImageConfigChange({ ...imageConfig, customVisualPrompt: e.target.value })
+                }
+                placeholder="e.g. Clean minimalist dashboard visual highlighting AI coding productivity..."
+                className="w-full min-h-[38px] bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl px-3 py-1.5 text-base md:text-xs text-[var(--text-primary)] focus:outline-none focus:border-[#2563EB]"
+              />
+            </div>
+          </div>
+
           {/* Sub-Toggle Switch: Dynamic per post vs Batch Bundle */}
-          <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--border-color)]">
+          <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--border-color)] flex-wrap">
             <div className="flex items-center bg-[var(--bg-input)] p-1 rounded-xl border border-[var(--border-color)]">
               <button
                 type="button"
@@ -438,9 +611,9 @@ export function SchedulingDispatcher() {
   const [formRepeat, setFormRepeat] = useState<string>('WEEKLY');
   const [formPlatforms, setFormPlatforms] = useState<PlatformKey[]>(['LINKEDIN']);
   const [formTone, setFormTone] = useState<string>('ENGAGING');
-  const [formFormatStyle, setFormFormatStyle] = useState<string>('SINGLE');
-  const [formEmojiDensity, setFormEmojiDensity] = useState<string>('MEDIUM');
-  const [formHashtagCount, setFormHashtagCount] = useState<string>('MODERATE');
+  const [formFormatStyle, setFormFormatStyle] = useState<string>('DYNAMIC_AUTO');
+  const [formEmojiDensity, setFormEmojiDensity] = useState<string>('LOW');
+  const [formHashtagCount, setFormHashtagCount] = useState<string>('NONE');
   const [formContentLength, setFormContentLength] = useState<string>('BALANCED');
   const [formTopic, setFormTopic] = useState<string>('');
   const [promptAngles, setPromptAngles] = useState<Array<{ id: string; badge: string; title: string; prompt: string }>>([]);
@@ -451,7 +624,11 @@ export function SchedulingDispatcher() {
   // 🖼️ Visual Media Engine State (AI Flux vs Custom Brand Upload vs None)
   const [formImageMode, setFormImageMode] = useState<'AI_FLUX' | 'CUSTOM_UPLOAD' | 'NONE'>('AI_FLUX');
   const [formCustomImageUrl, setFormCustomImageUrl] = useState<string>('');
+  const [formImageConfig, setFormImageConfig] = useState<ScheduleImageConfig>(() =>
+    resolveInitialImageConfig(null)
+  );
   const [uploadingScheduleMedia, setUploadingScheduleMedia] = useState<boolean>(false);
+  const toneScrollRef = useRef<HTMLDivElement | null>(null);
   
   // 🌟 Generated Images State lifted up for Live Previews
   const [generatedAssets, setGeneratedAssets] = useState<Array<{ day: number; url: string; prompt: string }>>([]);
@@ -625,13 +802,15 @@ export function SchedulingDispatcher() {
       .map((a) => a.id);
     setFormAccountIds(singleAccountIds);
     setFormTone('ENGAGING');
-    setFormFormatStyle('SINGLE');
-    setFormEmojiDensity('LOW');
-    setFormHashtagCount('NONE');
-    setFormContentLength('BALANCED');
+    const defaultStyle = resolveInitialStyleConfig(null);
+    setFormFormatStyle(defaultStyle.formatStyle);
+    setFormEmojiDensity(defaultStyle.emojiDensity);
+    setFormHashtagCount(defaultStyle.hashtagCount);
+    setFormContentLength(defaultStyle.contentLength);
     setFormTopic('');
     setFormImageMode('AI_FLUX');
     setFormCustomImageUrl('');
+    setFormImageConfig(resolveInitialImageConfig(null));
     setFormJourneyPlan(null);
     setFormVoiceSamples([]);
     setSampleDrafts(null);
@@ -651,10 +830,11 @@ export function SchedulingDispatcher() {
     setFormPlatforms((sched.targetPlatforms as PlatformKey[]) || ['LINKEDIN']);
     setFormAccountIds(sched.targetAccountIds?.length ? sched.targetAccountIds : connectedAccounts.map((a) => a.id));
     setFormTone(sched.tone || 'ENGAGING');
-    setFormFormatStyle('SINGLE');
-    setFormEmojiDensity('LOW');
-    setFormHashtagCount('NONE');
-    setFormContentLength('BALANCED');
+    const savedStyle = resolveInitialStyleConfig(sched.styleConfig);
+    setFormFormatStyle(savedStyle.formatStyle);
+    setFormEmojiDensity(savedStyle.emojiDensity);
+    setFormHashtagCount(savedStyle.hashtagCount);
+    setFormContentLength(savedStyle.contentLength);
     setFormTopic(sched.topicPrompt || '');
     setFormImageMode(
       sched.imageMode === 'AI_FLUX' || sched.imageMode === 'CUSTOM_UPLOAD' || sched.imageMode === 'NONE'
@@ -664,6 +844,7 @@ export function SchedulingDispatcher() {
         : 'NONE'
     );
     setFormCustomImageUrl(sched.customImageUrl || '');
+    setFormImageConfig(resolveInitialImageConfig(sched.imageConfig));
     setFormJourneyPlan(sched.journeyPlan || null);
     setFormVoiceSamples(Array.isArray(sched.voiceSamples) ? sched.voiceSamples : []);
     setSampleDrafts(null);
@@ -689,6 +870,13 @@ export function SchedulingDispatcher() {
         includeImage: formImageMode === 'AI_FLUX',
         imageMode: formImageMode,
         customImageUrl: formImageMode === 'CUSTOM_UPLOAD' ? formCustomImageUrl : null,
+        styleConfig: {
+          formatStyle: formFormatStyle,
+          contentLength: formContentLength,
+          emojiDensity: formEmojiDensity,
+          hashtagCount: formHashtagCount,
+        },
+        imageConfig: formImageConfig,
         journeyPlan: formJourneyPlan,
         voiceSamples: sanitizeVoiceSamplesList(formVoiceSamples),
         isActive: true,
@@ -1242,7 +1430,7 @@ export function SchedulingDispatcher() {
               )}
 
               {wizardStep === 2 && (
-                <div className="space-y-5 animate-fadeIn">
+                <div className="space-y-5 animate-fadeIn min-w-0">
                   <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2">
                       <label className="text-xs font-bold text-[#2563EB] uppercase tracking-wider flex items-center gap-1.5">
@@ -1299,21 +1487,47 @@ export function SchedulingDispatcher() {
                     )}
                   </div>
 
-                  {/* Writing Tone Horizontal Pills */}
-                  <div className="space-y-2">
-                    <label className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider block">
-                      Writing Tone
-                    </label>
-                    <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none pb-0.5">
+                  {/* Writing Tone Horizontal Scroll Strip */}
+                  <div className="space-y-2 min-w-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-xs font-bold text-[var(--text-secondary)] uppercase tracking-wider">
+                        Writing Tone
+                      </label>
+                      <div className="flex items-center gap-1">
+                        <span className="text-[10px] text-[var(--text-secondary)] hidden sm:inline mr-1">
+                          Swipe / scroll
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => toneScrollRef.current?.scrollBy({ left: -200, behavior: 'smooth' })}
+                          aria-label="Scroll writing tones left"
+                          className="h-7 w-7 rounded-lg bg-[var(--bg-input)] border border-[var(--border-color)] hover:border-[#2563EB]/40 text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center justify-center cursor-pointer"
+                        >
+                          <ChevronLeft className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => toneScrollRef.current?.scrollBy({ left: 200, behavior: 'smooth' })}
+                          aria-label="Scroll writing tones right"
+                          className="h-7 w-7 rounded-lg bg-[var(--bg-input)] border border-[var(--border-color)] hover:border-[#2563EB]/40 text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center justify-center cursor-pointer"
+                        >
+                          <ChevronRight className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                    <div
+                      ref={toneScrollRef}
+                      className="flex items-center gap-2 overflow-x-auto pb-1.5 scroll-smooth snap-x snap-proximity custom-scrollbar min-w-0"
+                    >
                       {TONES.map((t) => (
                         <button
                           key={t.id}
                           type="button"
                           onClick={() => setFormTone(t.id)}
-                          className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 border transition-all cursor-pointer ${
+                          className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 snap-start border transition-all cursor-pointer ${
                             formTone === t.id
-                              ? 'bg-[#2563EB] text-white border-[#2563EB]'
-                              : 'bg-[var(--bg-input)] text-[var(--text-secondary)] border-[var(--border-color)] hover:text-[var(--text-primary)]'
+                              ? 'bg-[#2563EB] text-white border-[#2563EB] shadow-xs'
+                              : 'bg-[var(--bg-input)] text-[var(--text-secondary)] border-[var(--border-color)] hover:text-[var(--text-primary)] hover:border-[#2563EB]/40'
                           }`}
                         >
                           {t.label}
@@ -1400,6 +1614,8 @@ export function SchedulingDispatcher() {
                     onCustomImageUrlChange={setFormCustomImageUrl}
                     uploadingMedia={uploadingScheduleMedia}
                     onUploadCustomMedia={handleUploadScheduleCustomMedia}
+                    imageConfig={formImageConfig}
+                    onImageConfigChange={setFormImageConfig}
                     onImageClick={(url, title) => setSelectedImageModal({ url, title })}
                     assets={generatedAssets}
                     onAssetsUpdate={setGeneratedAssets}
