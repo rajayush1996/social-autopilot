@@ -59,7 +59,10 @@ export function Sidebar({ mobileOpen = false, onCloseMobile }: SidebarProps) {
     };
 
     fetchProfile();
-    const interval = setInterval(fetchProfile, CONFIG.POLLING_INTERVAL_MS);
+    const interval = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      void fetchProfile();
+    }, CONFIG.POLLING_INTERVAL_MS);
 
     const handleClickOutside = (e: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {

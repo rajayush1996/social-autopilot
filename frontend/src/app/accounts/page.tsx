@@ -248,7 +248,10 @@ export default function SocialAccountsPage() {
     const unsubscribeEvents = accountEvents.subscribe(() => {
       fetchAccounts();
     });
-    const pollInterval = setInterval(fetchAccounts, CONFIG.POLLING_INTERVAL_MS);
+    const pollInterval = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      void fetchAccounts();
+    }, CONFIG.POLLING_INTERVAL_MS);
 
     return () => {
       window.removeEventListener('focus', fetchAccounts);

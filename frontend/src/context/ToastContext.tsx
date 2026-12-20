@@ -77,16 +77,18 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
+const NOOP_TOAST: ToastContextType = {
+  showToast: () => {},
+  success: () => {},
+  error: () => {},
+  info: () => {},
+};
+
 export function useToast() {
   const context = useContext(ToastContext);
   if (!context) {
-    // Graceful fallback if invoked outside ToastProvider
-    return {
-      showToast: () => {},
-      success: () => {},
-      error: () => {},
-      info: () => {},
-    };
+    // Graceful stable fallback if invoked outside ToastProvider
+    return NOOP_TOAST;
   }
   return context;
 }

@@ -1,11 +1,27 @@
 import rateLimit from 'express-rate-limit';
+import config from '../config/env.js';
+import { ENVIRONMENT } from '../config/constants.js';
 
 /**
- * Global Rate Limiter: Max 300 requests per 15 minutes per IP
+ * Resolve the 15-minute global IP request ceiling cleanly per environment.
+ * Development allows higher headroom for multi-tab testing and HMR refreshes,
+ * while production stays bounded without locking out active SPA polling.
+ */
+export function getGlobalRateLimitMax(env = config.env, envOverride = process.env.RATE_LIMIT_MAX) {
+  const parsed = Number(envOverride);
+  if (Number.isFinite(parsed) && parsed > 0) {
+    return parsed;
+  }
+  return env === ENVIRONMENT.PRODUCTION ? 1000 : 5000;
+}
+
+/**
+ * Global Rate Limiter: 1000 req / 15m in production, 5000 req / 15m in local dev/test
  */
 export const globalLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 300,
+  max: () => getGlobalRateLimitMax(),
+  skip: (req) => req.path === '/health',
   standardHeaders: true,
   legacyHeaders: false,
   validate: { xForwardedForHeader: false },

@@ -67,6 +67,7 @@ import {
   extractPlaceholdersFromResponse,
   getNextPeakScheduleValue,
   extractRepurposeDraftData,
+  computeNextSelectedPlatforms,
 } from '@/utils/composerHelpers';
 import { resolveEngagementSubmitPrefs } from '@/utils/profileAndEngagementHelpers';
 import accountEvents from '@/utils/accountEvents';
@@ -118,14 +119,25 @@ export default function ComposerPage() {
   const contentLength = reduxComposer.contentLength || 'BALANCED';
   const generatedDrafts = reduxComposer.generatedDrafts;
 
+  const topicRef = useRef(reduxComposer.topic);
+  const selectedPlatformsRef = useRef(reduxComposer.selectedPlatforms);
+  useEffect(() => {
+    topicRef.current = reduxComposer.topic;
+  }, [reduxComposer.topic]);
+  useEffect(() => {
+    selectedPlatformsRef.current = reduxComposer.selectedPlatforms;
+  }, [reduxComposer.selectedPlatforms]);
+
   const setTopic = useCallback((val: string | ((prev: string) => string)) => {
     if (typeof val === 'function') {
-      const next = val(reduxComposer.topic);
+      const next = val(topicRef.current);
+      topicRef.current = next;
       dispatch(setTopicAction(next));
     } else {
+      topicRef.current = val;
       dispatch(setTopicAction(val));
     }
-  }, [dispatch, reduxComposer.topic]);
+  }, [dispatch]);
   const setTone = (val: string) => dispatch(setToneAction(val));
   const setInputSource = (src: 'PROMPT' | 'URL') => dispatch(setInputSourceAction(src));
   const setArticleUrl = (val: string) => dispatch(setArticleUrlAction(val));
@@ -209,6 +221,7 @@ export default function ComposerPage() {
   const [showFirstCommentDrawer, setShowFirstCommentDrawer] = useState(false);
   const toast = useToast();
   const isFetchingRef = useRef(false);
+  const hasAppliedUrlParamsRef = useRef(false);
 
   useEffect(() => {
     const fetchPlaceholders = async () => {
@@ -242,8 +255,9 @@ export default function ComposerPage() {
     fetchPlaceholders();
     fetchTrendingTags();
 
-    // Check URL query parameters for 1-Click loops
-    if (typeof window !== 'undefined') {
+    // Check URL query parameters for 1-Click loops once per mount
+    if (typeof window !== 'undefined' && !hasAppliedUrlParamsRef.current) {
+      hasAppliedUrlParamsRef.current = true;
       const params = new URLSearchParams(window.location.search);
       const promptParam = params.get('prompt');
       const hookParam = params.get('hook');
@@ -568,16 +582,14 @@ export default function ComposerPage() {
           prev.length > 0 ? prev.filter((id) => activeIds.includes(id)) : singleAccountIds
         );
 
-        if (activePlatforms.length > 0) {
-          const currentSelected = reduxComposer.selectedPlatforms || [];
-          const validSelected = currentSelected.filter((p) => activePlatforms.includes(p) && userAllowed.includes(p));
-          if (validSelected.length > 0) {
-            dispatch(setSelectedPlatforms(validSelected));
-          } else {
-            dispatch(setSelectedPlatforms(activePlatforms));
-          }
-        } else {
-          dispatch(setSelectedPlatforms([]));
+        const { changed, nextSelected } = computeNextSelectedPlatforms(
+          selectedPlatformsRef.current,
+          activePlatforms,
+          userAllowed
+        );
+        if (changed) {
+          selectedPlatformsRef.current = nextSelected;
+          dispatch(setSelectedPlatforms(nextSelected));
         }
       }
     } catch (err) {
@@ -587,7 +599,7 @@ export default function ComposerPage() {
       setInitialChecked(true);
       isFetchingRef.current = false;
     }
-  }, [dispatch, reduxComposer.selectedPlatforms]);
+  }, [dispatch]);
 
   useEffect(() => {
     socketClient.connect();
@@ -595,7 +607,10 @@ export default function ComposerPage() {
       void fetchAccounts();
     });
     window.addEventListener('focus', fetchAccounts);
-    const pollInterval = setInterval(fetchAccounts, CONFIG.POLLING_INTERVAL_MS);
+    const pollInterval = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      void fetchAccounts();
+    }, CONFIG.POLLING_INTERVAL_MS);
 
     const unsubscribeSocket = socketClient.onAccountStatusChange((payload) => {
       fetchAccounts();

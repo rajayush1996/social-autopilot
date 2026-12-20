@@ -4,6 +4,7 @@ import {
   extractPlaceholdersFromResponse,
   getNextPeakScheduleValue,
   extractRepurposeDraftData,
+  computeNextSelectedPlatforms,
 } from '../../src/utils/composerHelpers.ts';
 
 describe('Composer Helpers Unit Tests', () => {
@@ -56,5 +57,31 @@ describe('Composer Helpers Unit Tests', () => {
     assert.strictEqual(res.mediaUrl, 'https://cdn.example.com/img.png');
     assert.strictEqual(res.mediaType, 'IMAGE');
     assert.strictEqual(res.tone, 'STORYTELLING');
+  });
+
+  it('computeNextSelectedPlatforms avoids flagging change when active and selected platforms match', () => {
+    const unchanged = computeNextSelectedPlatforms(
+      ['LINKEDIN', 'X'],
+      ['LINKEDIN', 'X'],
+      ['LINKEDIN', 'X', 'INSTAGRAM']
+    );
+    assert.strictEqual(unchanged.changed, false);
+    assert.deepStrictEqual(unchanged.nextSelected, ['LINKEDIN', 'X']);
+
+    const initialFill = computeNextSelectedPlatforms(
+      [],
+      ['LINKEDIN', 'X'],
+      ['LINKEDIN', 'X']
+    );
+    assert.strictEqual(initialFill.changed, true);
+    assert.deepStrictEqual(initialFill.nextSelected, ['LINKEDIN', 'X']);
+
+    const strippedDisallowed = computeNextSelectedPlatforms(
+      ['LINKEDIN', 'FACEBOOK'],
+      ['LINKEDIN', 'FACEBOOK'],
+      ['LINKEDIN']
+    );
+    assert.strictEqual(strippedDisallowed.changed, true);
+    assert.deepStrictEqual(strippedDisallowed.nextSelected, ['LINKEDIN']);
   });
 });

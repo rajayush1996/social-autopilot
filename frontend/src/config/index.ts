@@ -21,7 +21,7 @@ export const CONFIG = {
   API_URL: getApiUrl(),
   APP_NAME: 'OmniSync',
   APP_SUBTITLE: 'Social Copilot',
-  POLLING_INTERVAL_MS: 15000, // 15 seconds credits refresh
+  POLLING_INTERVAL_MS: 45000, // 45 seconds background sync fallback (WebSockets push live updates)
 };
 
 export default CONFIG;

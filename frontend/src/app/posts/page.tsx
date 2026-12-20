@@ -303,10 +303,11 @@ export default function PostsPage() {
     socketClient.on('notification:new', handleUpdateEvent);
     socketClient.on('post:updated', handleUpdateEvent);
 
-    // Auto-refresh interval every 10 seconds to catch background worker state changes
+    // Auto-refresh interval every 30 seconds (only when visible) to catch background worker state changes
     const intervalId = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       fetchPosts();
-    }, 10000);
+    }, 30000);
 
     return () => {
       socketClient.off('notification:new', handleUpdateEvent);

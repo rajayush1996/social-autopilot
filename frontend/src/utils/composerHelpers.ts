@@ -100,3 +100,29 @@ export function extractRepurposeDraftData(post: RepurposePostInput | null | unde
     ...(post?.tone ? { tone: String(post.tone).toUpperCase() } : {}),
   };
 }
+
+/**
+ * Compute the next selected platforms for Composer without triggering
+ * redundant Redux array allocations when nothing actually changed.
+ */
+export function computeNextSelectedPlatforms<T extends string>(
+  currentSelected: readonly T[] | undefined,
+  activePlatforms: readonly T[],
+  userAllowed: readonly T[]
+): { changed: boolean; nextSelected: T[] } {
+  const prev = Array.isArray(currentSelected) ? currentSelected : [];
+  let nextSelected: T[] = [];
+
+  if (activePlatforms.length > 0) {
+    const validSelected = prev.filter(
+      (p) => activePlatforms.includes(p) && userAllowed.includes(p)
+    );
+    nextSelected = validSelected.length > 0 ? validSelected : [...activePlatforms];
+  }
+
+  const changed =
+    prev.length !== nextSelected.length ||
+    nextSelected.some((platform, idx) => prev[idx] !== platform);
+
+  return { changed, nextSelected };
+}
