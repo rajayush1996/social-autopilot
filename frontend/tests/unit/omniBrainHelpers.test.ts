@@ -5,6 +5,7 @@ import {
   getScannerFormatBadge,
   formatActivePhasePill,
   buildSavedJourneyPayload,
+  resolveScheduleContentSource,
   sanitizeVoiceSamplesList,
   SCANNER_CLIENT_LIMITS,
 } from '../../src/utils/omniBrainHelpers.ts';
@@ -102,5 +103,48 @@ describe('OmniBrain Frontend Helpers Unit Tests', () => {
 
     const cleanedVoice = sanitizeVoiceSamplesList(['   too short   ', 'This is a real founder LinkedIn post sample from yesterday.', '', '  ']);
     assert.deepStrictEqual(cleanedVoice, ['This is a real founder LinkedIn post sample from yesterday.']);
+  });
+
+  it('treats Topic Instructions and Docs Journey as either/or content sources', () => {
+    const sampleJourney = {
+      id: 'opt_docs',
+      badge: 'Recommended',
+      title: 'OmniSync Architecture Series',
+      summary: 'Explains OmniSync story and architecture',
+      totalDays: 8,
+      currentPhaseIndex: 0,
+      phases: [
+        {
+          id: 'p1',
+          name: 'Phase 1: Origin Story',
+          goal: 'Explain why generic AI triggers spam suppression',
+          days: 4,
+          toneHint: 'STORYTELLING',
+          preferredFormat: 'PARAGRAPHS',
+          sourceHighlights: ['Anti-Fiction guard blocks fake Sarah & Jack stories'],
+        },
+      ],
+    };
+
+    const none = resolveScheduleContentSource({ topicPrompt: '   ', journeyPlan: null });
+    assert.strictEqual(none.hasContentSource, false);
+    assert.strictEqual(none.mode, 'NONE');
+
+    const topicOnly = resolveScheduleContentSource({ topicPrompt: 'Write daily React tips', journeyPlan: null });
+    assert.strictEqual(topicOnly.hasContentSource, true);
+    assert.strictEqual(topicOnly.mode, 'TOPIC_ONLY');
+    assert.strictEqual(topicOnly.effectivePreviewPrompt, 'Write daily React tips');
+
+    const journeyOnly = resolveScheduleContentSource({ topicPrompt: '', journeyPlan: sampleJourney });
+    assert.strictEqual(journeyOnly.hasContentSource, true);
+    assert.strictEqual(journeyOnly.mode, 'JOURNEY_ONLY');
+    assert.ok(journeyOnly.effectivePreviewPrompt.includes('OmniSync Architecture Series'));
+    assert.ok(journeyOnly.effectivePreviewPrompt.includes('Phase 1: Origin Story'));
+    assert.ok(journeyOnly.effectivePreviewPrompt.includes('Anti-Fiction guard'));
+
+    const both = resolveScheduleContentSource({ topicPrompt: 'Focus on founders', journeyPlan: sampleJourney });
+    assert.strictEqual(both.hasContentSource, true);
+    assert.strictEqual(both.mode, 'BOTH');
+    assert.ok(both.effectivePreviewPrompt.startsWith('Focus on founders'));
   });
 });

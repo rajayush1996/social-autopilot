@@ -55,6 +55,37 @@ export function buildScheduleDiversityPrompt({ context = '', allExcludedBrands =
   return lines.join('\n');
 }
 
+/**
+ * Resolves the primary prompt context for a scheduled dispatch:
+ * uses explicit topicPrompt if provided, else derives grounded direction
+ * from the active Multi-Doc Journey phase when docs were uploaded without
+ * manual topic instructions, else falls back to userBrandContext.
+ */
+export function resolveSchedulePromptContext({ topicPrompt, activeJourney, userBrandContext }) {
+  const trimmedTopic = String(topicPrompt || '').trim();
+  if (trimmedTopic) {
+    return trimmedTopic;
+  }
+
+  if (activeJourney && activeJourney.phase) {
+    const { title, phaseIndex = 0, totalPhases = 1, phase } = activeJourney;
+    const highlights = Array.isArray(phase.sourceHighlights)
+      ? phase.sourceHighlights.filter(Boolean).slice(0, 4).join(' | ')
+      : '';
+    return [
+      title ? `Campaign Journey: ${title}` : '',
+      `Phase ${phaseIndex + 1}/${totalPhases}: ${phase.name || 'Core Theme'}`,
+      phase.goal ? `Phase Objective: ${phase.goal}` : '',
+      highlights ? `Document Facts: ${highlights}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+  }
+
+  const trimmedBrand = String(userBrandContext || '').trim();
+  return trimmedBrand || 'Business growth, tech insights, and audience engagement.';
+}
+
 const VALID_STYLE_FORMATS = new Set(['DYNAMIC_AUTO', 'PARAGRAPHS', 'BULLETS', 'ONE_LINERS', 'CAROUSEL', 'THREAD', 'SINGLE']);
 const VALID_STYLE_LENGTHS = new Set(['SHORT', 'BALANCED', 'LONG', 'CONCISE', 'LONG_FORM', 'DETAILED']);
 const VALID_EMOJI_DENSITIES = new Set(['NONE', 'LOW', 'MINIMAL', 'MEDIUM', 'HIGH']);
@@ -344,8 +375,6 @@ export class ScheduleService {
       throw new Error('AI credits exhausted. Please upgrade or top up credits.');
     }
 
-    const context = schedule.topicPrompt || user.brandContext || 'Business growth, tech insights, and audience engagement.';
-    
     logger.info(`[ScheduleService] 🚀 Running schedule "${schedule.name}" (${schedule.id}) for user ${userId}...`);
 
     // 1. Fetch user's recent posts from DB to build complete historical exclusion memory
@@ -358,8 +387,14 @@ export class ScheduleService {
 
     const dbExcludedBrands = collectCoveredBrandsFromPosts(recentPosts);
 
-    // 2. Fetch Structured Campaign Memory from Redis Cache / DB
+    // 2. Fetch Structured Campaign Memory from Redis Cache / DB & resolve Journey BEFORE choosing prompt context
     const memoryContract = await CampaignMemoryService.getCampaignMemory(schedule.id, schedule.name);
+    const activeJourney = resolveActiveJourneyContext(memoryContract);
+    const context = resolveSchedulePromptContext({
+      topicPrompt: schedule.topicPrompt,
+      activeJourney,
+      userBrandContext: user.brandContext,
+    });
     const memoryExcludedBrands = memoryContract?.aiExclusionRules?.doNotRepeatBrands || [];
 
     // Merge unique excluded brands & extract recent opening hooks
@@ -374,7 +409,6 @@ export class ScheduleService {
       recentHooks,
     });
 
-    const activeJourney = resolveActiveJourneyContext(memoryContract);
     const voiceSamples = Array.isArray(memoryContract?._voiceSamples) ? memoryContract._voiceSamples : [];
     const aiStyleOptions = mapStyleConfigToAiOptions(schedule.styleConfig);
     const imageCfg = normalizeScheduleImageConfig(schedule.imageConfig);
@@ -393,7 +427,7 @@ export class ScheduleService {
       contentLength: aiStyleOptions.contentLength,
       emojiDensity: aiStyleOptions.emojiDensity,
       hashtagCount: aiStyleOptions.hashtagCount,
-      brandContext: context,
+      brandContext: user.brandContext || context,
       contentSummary: memorySummaryStr,
       includeImage: isImageRequested,
       userId: schedule.userId,

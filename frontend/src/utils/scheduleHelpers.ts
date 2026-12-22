@@ -26,21 +26,21 @@ export const IMAGE_ENGINE_OPTIONS: ReadonlyArray<{
 }> = [
   {
     id: 'AUTO',
-    label: 'OmniVisual Auto',
+    label: 'Auto From Topic / Docs',
     badge: 'Recommended',
-    hint: 'Tries Flux.1 Schnell → DALL-E 3 → Branded Infographic Card automatically.',
+    hint: 'Automatically designs images directly from your Topic Instructions or uploaded Docs Journey.',
   },
   {
     id: 'FLUX',
-    label: 'Flux.1 AI Art',
-    badge: 'Photorealistic 3D',
-    hint: 'High-contrast AI scenes & product artwork tuned to your selected visual style.',
+    label: 'Rich AI Artwork',
+    badge: '3D & Editorial',
+    hint: 'Generates custom 3D or editorial visuals inspired by your post topic or uploaded docs.',
   },
   {
     id: 'BRANDED_CARD',
-    label: 'Branded Hook Card',
-    badge: 'Instant · Zero Artifacts',
-    hint: 'Ultra-crisp Sharp typography card with your hook headline and brand watermark.',
+    label: 'Clean Quote / Hook Card',
+    badge: 'Text Card',
+    hint: 'Crisp branded graphic card displaying your post hook headline and brand watermark.',
   },
 ];
 

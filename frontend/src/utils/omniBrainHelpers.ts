@@ -173,3 +173,64 @@ export function sanitizeVoiceSamplesList(samples: string[]): string[] {
     .filter((s) => s.length >= 15)
     .slice(0, 5);
 }
+
+export type ScheduleContentMode = 'NONE' | 'TOPIC_ONLY' | 'JOURNEY_ONLY' | 'BOTH';
+
+/**
+ * Evaluates whether a schedule has valid content direction from EITHER
+ * manual Topic & Content Instructions OR an OmniBrain Multi-Doc Journey Plan (or both),
+ * and derives a grounded preview prompt when Topic Instructions are omitted.
+ */
+export function resolveScheduleContentSource(params: {
+  topicPrompt?: string | null;
+  journeyPlan?: JourneyPlanOption | null;
+}): {
+  hasTopic: boolean;
+  hasJourney: boolean;
+  hasContentSource: boolean;
+  mode: ScheduleContentMode;
+  effectivePreviewPrompt: string;
+} {
+  const trimmedTopic = String(params.topicPrompt || '').trim();
+  const plan = params.journeyPlan;
+  const phases = plan && Array.isArray(plan.phases) ? plan.phases : [];
+  const hasTopic = trimmedTopic.length > 0;
+  const hasJourney = phases.length > 0;
+
+  let mode: ScheduleContentMode = 'NONE';
+  if (hasTopic && hasJourney) mode = 'BOTH';
+  else if (hasTopic) mode = 'TOPIC_ONLY';
+  else if (hasJourney) mode = 'JOURNEY_ONLY';
+
+  let journeyPrompt = '';
+  if (hasJourney && plan) {
+    const phaseIdx = Math.max(0, Math.min(phases.length - 1, Number(plan.currentPhaseIndex) || 0));
+    const phase = phases[phaseIdx];
+    const highlights = Array.isArray(phase?.sourceHighlights)
+      ? phase.sourceHighlights.filter(Boolean).slice(0, 4).join(' | ')
+      : '';
+    journeyPrompt = [
+      `[OmniBrain Journey: ${plan.title}]`,
+      phase ? `Phase ${phaseIdx + 1}/${phases.length}: ${phase.name}` : '',
+      phase?.goal ? `Goal: ${phase.goal}` : '',
+      highlights ? `Key facts: ${highlights}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+  }
+
+  const effectivePreviewPrompt =
+    hasTopic && journeyPrompt
+      ? `${trimmedTopic}\n\n${journeyPrompt}`
+      : hasTopic
+      ? trimmedTopic
+      : journeyPrompt || 'Daily business growth updates & AI productivity workflows';
+
+  return {
+    hasTopic,
+    hasJourney,
+    hasContentSource: hasTopic || hasJourney,
+    mode,
+    effectivePreviewPrompt,
+  };
+}

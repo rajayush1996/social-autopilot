@@ -52,6 +52,7 @@ import {
 import {
   type JourneyPlanOption,
   formatActivePhasePill,
+  resolveScheduleContentSource,
   sanitizeVoiceSamplesList,
 } from '@/utils/omniBrainHelpers';
 
@@ -111,6 +112,9 @@ export function CampaignCreativeStudio({
   const [aiVisualSubMode, setAiVisualSubMode] = useState<'DYNAMIC' | 'BATCH'>('DYNAMIC');
   const [generatingVisual, setGeneratingVisual] = useState(false);
   const [selectedDays, setSelectedDays] = useState<number>(15);
+  const [showVisualTweaks, setShowVisualTweaks] = useState<boolean>(
+    Boolean(imageConfig.customVisualPrompt?.trim())
+  );
 
   const toast = useToast();
   const selectedEngineMeta =
@@ -322,11 +326,18 @@ export function CampaignCreativeStudio({
 
       {imageMode === 'AI_FLUX' && (
         <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-4 space-y-3.5 shadow-xs min-w-0">
-          {/* Image Engine & Provider Selector */}
+          {/* Auto-Reference Explanation */}
+          <div className="flex items-start justify-between gap-2 px-3 py-2 rounded-xl bg-[#2563EB]/6 border border-[#2563EB]/20">
+            <p className="text-[11px] text-[var(--text-secondary)] leading-snug">
+              <strong className="text-[var(--text-primary)]">Auto-matched visual prompt:</strong> AI automatically creates each visual from your <strong className="text-[var(--text-primary)]">Topic Instructions</strong> or <strong className="text-[var(--text-primary)]">Uploaded Docs</strong>—you don&apos;t need to write a separate image prompt.
+            </p>
+          </div>
+
+          {/* Visual Look Selector */}
           <div className="space-y-1.5 min-w-0">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
-                Image Engine
+                Visual Style Format
               </span>
               <span className="text-[10px] font-semibold text-[#2563EB]">
                 {selectedEngineMeta.badge}
@@ -356,99 +367,113 @@ export function CampaignCreativeStudio({
             </p>
           </div>
 
-          {/* Visual Style Presets & Aspect Ratio */}
-          <div className="space-y-2.5 pt-2 border-t border-[var(--border-color)] min-w-0">
-            <div className="space-y-1.5 min-w-0">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)] block">
-                Suggested Visual Styles
-              </span>
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scroll-smooth">
-                {IMAGE_STYLE_PRESETS.map((preset) => {
-                  const active = imageConfig.visualStyle === preset.id;
-                  return (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      onClick={() =>
-                        onImageConfigChange({
-                          ...imageConfig,
-                          visualStyle: preset.id,
-                        })
-                      }
-                      className={`min-h-[34px] px-3 py-1 rounded-xl border text-[11px] font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-                        active
-                          ? 'bg-[#2563EB]/12 text-[#2563EB] border-[#2563EB]/40'
-                          : 'bg-[var(--bg-input)] text-[var(--text-secondary)] border-[var(--border-color)] hover:text-[var(--text-primary)]'
-                      }`}
-                    >
-                      {preset.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-                {IMAGE_ASPECT_OPTIONS.map((ratio) => (
-                  <button
-                    key={ratio.id}
-                    type="button"
-                    onClick={() => onImageConfigChange({ ...imageConfig, aspectRatio: ratio.id })}
-                    className={`min-h-[32px] px-2.5 py-1 rounded-lg border text-[11px] font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-                      imageConfig.aspectRatio === ratio.id
-                        ? 'bg-[#2563EB] text-white border-[#2563EB]'
-                        : 'bg-[var(--bg-input)] text-[var(--text-secondary)] border-[var(--border-color)]'
-                    }`}
-                  >
-                    {ratio.label}
-                  </button>
-                ))}
-              </div>
-
-              <label className="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--text-secondary)] cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={imageConfig.renderTypography}
-                  onChange={(e) =>
-                    onImageConfigChange({ ...imageConfig, renderTypography: e.target.checked })
-                  }
-                  className="rounded border-[var(--border-color)] text-[#2563EB] focus:ring-[#2563EB]"
-                />
-                <span>Branded Text Overlay</span>
-              </label>
-            </div>
-
-            <div className="space-y-1">
-              <div className="flex items-center justify-between gap-2">
-                <label className="text-[11px] font-bold text-[var(--text-secondary)] uppercase tracking-wider">
-                  Visual Prompt Direction (Optional)
-                </label>
+          {/* Aspect Ratio & Branded Text */}
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--border-color)]">
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+              {IMAGE_ASPECT_OPTIONS.map((ratio) => (
                 <button
+                  key={ratio.id}
                   type="button"
-                  onClick={() => {
-                    const suggested = buildEffectiveVisualPrompt(
-                      campaignTopic,
-                      '',
-                      imageConfig.visualStyle
-                    );
-                    onImageConfigChange({ ...imageConfig, customVisualPrompt: suggested });
-                  }}
-                  className="text-[11px] font-bold text-[#2563EB] hover:underline cursor-pointer shrink-0"
+                  onClick={() => onImageConfigChange({ ...imageConfig, aspectRatio: ratio.id })}
+                  className={`min-h-[32px] px-2.5 py-1 rounded-lg border text-[11px] font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                    imageConfig.aspectRatio === ratio.id
+                      ? 'bg-[#2563EB] text-white border-[#2563EB]'
+                      : 'bg-[var(--bg-input)] text-[var(--text-secondary)] border-[var(--border-color)]'
+                  }`}
                 >
-                  Suggest from Topic
+                  {ratio.label}
                 </button>
-              </div>
-              <input
-                type="text"
-                value={imageConfig.customVisualPrompt}
-                onChange={(e) =>
-                  onImageConfigChange({ ...imageConfig, customVisualPrompt: e.target.value })
-                }
-                placeholder="e.g. Clean minimalist dashboard visual highlighting AI coding productivity..."
-                className="w-full min-h-[38px] bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl px-3 py-1.5 text-base md:text-xs text-[var(--text-primary)] focus:outline-none focus:border-[#2563EB]"
-              />
+              ))}
             </div>
+
+            <label className="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--text-secondary)] cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={imageConfig.renderTypography}
+                onChange={(e) =>
+                  onImageConfigChange({ ...imageConfig, renderTypography: e.target.checked })
+                }
+                className="rounded border-[var(--border-color)] text-[#2563EB] focus:ring-[#2563EB]"
+              />
+              <span>Branded Text Overlay</span>
+            </label>
+          </div>
+
+          {/* Optional Advanced Theme & Custom Prompt Override (collapsed cleanly by default) */}
+          <div className="pt-1">
+            <button
+              type="button"
+              onClick={() => setShowVisualTweaks((prev) => !prev)}
+              className="text-[11px] font-bold text-[#2563EB] hover:underline cursor-pointer flex items-center gap-1"
+            >
+              <ChevronRight className={`w-3.5 h-3.5 transition-transform ${showVisualTweaks ? 'rotate-90' : ''}`} />
+              <span>{showVisualTweaks ? 'Hide Optional Visual Tweaks' : 'Optional: Change Aesthetic Theme or Override Prompt'}</span>
+            </button>
+
+            {showVisualTweaks && (
+              <div className="mt-2.5 space-y-2.5 pt-2.5 border-t border-[var(--border-color)]/70 min-w-0">
+                <div className="space-y-1.5 min-w-0">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)] block">
+                    Aesthetic Theme
+                  </span>
+                  <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scroll-smooth">
+                    {IMAGE_STYLE_PRESETS.map((preset) => {
+                      const active = imageConfig.visualStyle === preset.id;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() =>
+                            onImageConfigChange({
+                              ...imageConfig,
+                              visualStyle: preset.id,
+                            })
+                          }
+                          className={`min-h-[34px] px-3 py-1 rounded-xl border text-[11px] font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                            active
+                              ? 'bg-[#2563EB]/12 text-[#2563EB] border-[#2563EB]/40'
+                              : 'bg-[var(--bg-input)] text-[var(--text-secondary)] border-[var(--border-color)] hover:text-[var(--text-primary)]'
+                          }`}
+                        >
+                          {preset.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-[11px] font-bold text-[var(--text-secondary)] uppercase tracking-wider">
+                      Custom Image Prompt Override (Leave blank for auto)
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const suggested = buildEffectiveVisualPrompt(
+                          campaignTopic,
+                          '',
+                          imageConfig.visualStyle
+                        );
+                        onImageConfigChange({ ...imageConfig, customVisualPrompt: suggested });
+                      }}
+                      className="text-[11px] font-bold text-[#2563EB] hover:underline cursor-pointer shrink-0"
+                    >
+                      Pre-fill from Topic/Docs
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    value={imageConfig.customVisualPrompt}
+                    onChange={(e) =>
+                      onImageConfigChange({ ...imageConfig, customVisualPrompt: e.target.value })
+                    }
+                    placeholder="Leave empty — AI writes visual prompts automatically from your Topic or Docs..."
+                    className="w-full min-h-[38px] bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl px-3 py-1.5 text-base md:text-xs text-[var(--text-primary)] focus:outline-none focus:border-[#2563EB]"
+                  />
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Sub-Toggle Switch: Dynamic per post vs Batch Bundle */}
@@ -713,8 +738,12 @@ export function SchedulingDispatcher() {
     }
     setGeneratingSample(true);
     try {
+      const contentSource = resolveScheduleContentSource({
+        topicPrompt: formTopic,
+        journeyPlan: formJourneyPlan,
+      });
       const res = await ApiService.generateAiContent(
-        formTopic || 'Daily business growth updates & AI productivity workflows',
+        contentSource.effectivePreviewPrompt,
         formTone,
         formPlatforms,
         { emojiDensity: formEmojiDensity, hashtagCount: formHashtagCount, formatStyle: formFormatStyle, contentLength: formContentLength }
@@ -853,7 +882,16 @@ export function SchedulingDispatcher() {
     setIsModalOpen(true);
   };
 
+  const contentSource = resolveScheduleContentSource({
+    topicPrompt: formTopic,
+    journeyPlan: formJourneyPlan,
+  });
+
   const handleSaveSchedule = async () => {
+    if (!contentSource.hasContentSource) {
+      toast.error('Please add Topic & Content Instructions OR scan documents in OmniBrain Journey Studio.');
+      return;
+    }
     setSaving(true);
     try {
       const payload = {
@@ -1431,10 +1469,36 @@ export function SchedulingDispatcher() {
 
               {wizardStep === 2 && (
                 <div className="space-y-5 animate-fadeIn min-w-0">
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-[var(--bg-input)]/70 border border-[var(--border-color)]">
+                    <span className="text-xs text-[var(--text-secondary)]">
+                      Choose <strong className="text-[var(--text-primary)]">either</strong> manual Topic Instructions <strong className="text-[var(--text-primary)]">or</strong> an OmniBrain Docs Journey (or use both together).
+                    </span>
+                    <span
+                      className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
+                        contentSource.hasContentSource
+                          ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
+                          : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20'
+                      }`}
+                    >
+                      {contentSource.mode === 'BOTH'
+                        ? 'Topic + Docs Active'
+                        : contentSource.mode === 'TOPIC_ONLY'
+                        ? 'Topic Instructions Active'
+                        : contentSource.mode === 'JOURNEY_ONLY'
+                        ? 'Docs Journey Active · Topic Optional'
+                        : 'Add Topic or Docs Journey'}
+                    </span>
+                  </div>
+
                   <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2">
-                      <label className="text-xs font-bold text-[#2563EB] uppercase tracking-wider flex items-center gap-1.5">
+                      <label className="text-xs font-bold text-[#2563EB] uppercase tracking-wider flex items-center gap-1.5 flex-wrap">
                         <Sparkles className="h-3.5 w-3.5" /> Topic & Content Instructions
+                        {contentSource.hasJourney && (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 normal-case tracking-normal">
+                            Optional · Using Docs Journey
+                          </span>
+                        )}
                       </label>
                       <button
                         type="button"
@@ -1451,7 +1515,11 @@ export function SchedulingDispatcher() {
                       rows={5}
                       value={formTopic}
                       onChange={(e) => setFormTopic(e.target.value)}
-                      placeholder="Describe the recurring themes, lessons, or product topics you want Auto-Pilot to write about..."
+                      placeholder={
+                        contentSource.hasJourney
+                          ? `Optional extra guidance — your uploaded Docs Journey ("${formJourneyPlan?.title}") already drives each day's topic...`
+                          : 'Describe recurring themes or lessons — OR leave blank and upload PDFs/PPTX/DOCX in OmniBrain Journey Studio below...'
+                      }
                       className="w-full bg-[var(--bg-input)] border border-[var(--border-color)] rounded-2xl p-4 text-base md:text-sm text-[var(--text-primary)] focus:outline-none focus:border-[#2563EB] resize-y leading-relaxed"
                     />
 
@@ -1596,6 +1664,15 @@ export function SchedulingDispatcher() {
                     </div>
                   </div>
 
+                  {/* Either/Or Separator between Topic Instructions and Multi-Doc Journey Studio */}
+                  <div className="flex items-center gap-3">
+                    <div className="h-px flex-1 bg-[var(--border-color)]" />
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-secondary)] px-2.5 py-1 rounded-full bg-[var(--bg-input)] border border-[var(--border-color)]">
+                      {contentSource.hasTopic ? 'OR Combine With Docs Journey (Optional)' : 'OR Upload Docs Instead of Typing'}
+                    </span>
+                    <div className="h-px flex-1 bg-[var(--border-color)]" />
+                  </div>
+
                   {/* OmniBrain Multi-Format Scanner + Phase Journey Planner + Voice DNA */}
                   <OmniBrainJourneyPlanner
                     topicPrompt={formTopic}
@@ -1607,7 +1684,7 @@ export function SchedulingDispatcher() {
 
                   {/* Post Image Mode Studio */}
                   <CampaignCreativeStudio
-                    campaignTopic={formTopic}
+                    campaignTopic={contentSource.effectivePreviewPrompt}
                     imageMode={formImageMode}
                     onImageModeChange={setFormImageMode}
                     customImageUrl={formCustomImageUrl}
@@ -1766,7 +1843,13 @@ export function SchedulingDispatcher() {
                 {wizardStep < 3 ? (
                   <button
                     type="button"
-                    onClick={() => setWizardStep((wizardStep + 1) as 2 | 3)}
+                    onClick={() => {
+                      if (wizardStep === 2 && !contentSource.hasContentSource) {
+                        toast.error('Please add Topic & Content Instructions OR scan documents in OmniBrain Journey Studio.');
+                        return;
+                      }
+                      setWizardStep((wizardStep + 1) as 2 | 3);
+                    }}
                     disabled={wizardStep === 1 && hasZeroSelectedActivePlatform}
                     className="min-h-[44px] px-5 py-2 rounded-xl bg-[#2563EB] hover:bg-blue-600 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs cursor-pointer disabled:opacity-50"
                   >

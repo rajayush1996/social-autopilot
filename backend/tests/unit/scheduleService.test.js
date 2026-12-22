@@ -4,6 +4,7 @@ import ScheduleService, {
   SCHEDULER_FEATURE_KEY,
   buildPendingSchedulePostWhere,
   buildScheduleDiversityPrompt,
+  resolveSchedulePromptContext,
   normalizeScheduleStyleConfig,
   normalizeScheduleImageConfig,
   mapStyleConfigToAiOptions,
@@ -157,5 +158,42 @@ describe('ScheduleService Unit Tests', () => {
       customVisualPrompt: 'Minimal dark code dashboard',
       renderTypography: false,
     });
+  });
+
+  test('resolveSchedulePromptContext uses uploaded Docs Journey when topicPrompt is blank (either-or)', () => {
+    const activeJourney = {
+      title: 'OmniSync Deck Rollout',
+      phaseIndex: 0,
+      totalPhases: 3,
+      phase: {
+        name: 'Phase 1: Origin Story',
+        goal: 'Highlight Anti-Slop architecture',
+        sourceHighlights: ['3-stage Generator-Critic-Refiner pipeline', 'Tri-Shield LinkedIn jitter'],
+      },
+    };
+
+    const docsOnlyContext = resolveSchedulePromptContext({
+      topicPrompt: '   ',
+      activeJourney,
+      userBrandContext: 'Unrelated fallback brand pitch',
+    });
+    assert.ok(docsOnlyContext.includes('OmniSync Deck Rollout'));
+    assert.ok(docsOnlyContext.includes('Phase 1/3: Phase 1: Origin Story'));
+    assert.ok(docsOnlyContext.includes('Tri-Shield LinkedIn jitter'));
+    assert.ok(!docsOnlyContext.includes('Unrelated fallback brand pitch'));
+
+    const explicitTopicContext = resolveSchedulePromptContext({
+      topicPrompt: 'Write about OmniSync security architecture',
+      activeJourney,
+      userBrandContext: 'Avenar SaaS',
+    });
+    assert.strictEqual(explicitTopicContext, 'Write about OmniSync security architecture');
+
+    const fallbackContext = resolveSchedulePromptContext({
+      topicPrompt: '',
+      activeJourney: null,
+      userBrandContext: 'Founder productivity brand',
+    });
+    assert.strictEqual(fallbackContext, 'Founder productivity brand');
   });
 });
