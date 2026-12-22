@@ -29,6 +29,8 @@ import {
   Search,
   List,
   Plus,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import ApiService from '@/services/apiService';
 import { Post } from '@/lib/api';
@@ -39,7 +41,11 @@ import {
 } from '@/constants/platforms';
 import { getErrorMessage } from '@/utils/errorHelpers';
 import { formatDateTime, formatDate } from '@/utils/date';
-import { resolveUploadedMediaType, shouldDeleteInsteadOfCancel } from '@/utils/postHelpers';
+import {
+  resolveUploadedMediaType,
+  shouldDeleteInsteadOfCancel,
+  extractReadablePromptInfo,
+} from '@/utils/postHelpers';
 import { parseCarouselSlides } from '@/components/CarouselSlideDeck';
 import socketClient from '@/utils/socket';
 import LoadingScreen from '@/components/LoadingScreen';
@@ -129,6 +135,8 @@ export default function PostsPage() {
   // Modal / Drawer state
   const portalMounted = useIsClient();
   const [selectedPost, setSelectedPost] = useState<Post | null>(null);
+  const [expandedPromptIds, setExpandedPromptIds] = useState<Record<string, boolean>>({});
+  const [drawerPromptExpanded, setDrawerPromptExpanded] = useState(false);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
   const [retryingId, setRetryingId] = useState<string | null>(null);
   const toast = useToast();
@@ -638,7 +646,10 @@ export default function PostsPage() {
                     <button
                       key={post.id}
                       type="button"
-                      onClick={() => setSelectedPost(post)}
+                      onClick={() => {
+                        setSelectedPost(post);
+                        setDrawerPromptExpanded(false);
+                      }}
                       className="w-full min-h-[56px] p-4 flex items-center justify-between gap-3 hover:bg-[var(--bg-input)]/50 transition-colors text-left cursor-pointer"
                     >
                       <div className="flex items-center gap-3 min-w-0">
@@ -672,6 +683,8 @@ export default function PostsPage() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {filteredPosts.map((post) => {
             const previewText = getPostPreviewText(post.content || '');
+            const promptInfo = extractReadablePromptInfo(post.aiPrompt);
+            const isPromptExpanded = Boolean(expandedPromptIds[post.id]);
             const statusColor =
               post.status === 'PUBLISHED'
                 ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
@@ -686,7 +699,10 @@ export default function PostsPage() {
             return (
               <div
                 key={post.id}
-                onClick={() => setSelectedPost(post)}
+                onClick={() => {
+                        setSelectedPost(post);
+                        setDrawerPromptExpanded(false);
+                      }}
                 className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl p-4 sm:p-5 cursor-pointer flex flex-col justify-between shadow-xs transition-all hover:border-[#2563EB]/40"
               >
                 <div>
@@ -756,6 +772,71 @@ export default function PostsPage() {
                           <p className="text-xs sm:text-sm text-[var(--text-primary)] line-clamp-3 leading-relaxed">
                             {previewText}
                           </p>
+                          {promptInfo.hasPrompt && (
+                            <div
+                              onClick={(e) => e.stopPropagation()}
+                              className="rounded-xl bg-[var(--bg-input)]/70 border border-[var(--border-color)] px-2.5 py-1.5 space-y-1.5"
+                            >
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setExpandedPromptIds((prev) => ({
+                                    ...prev,
+                                    [post.id]: !prev[post.id],
+                                  }))
+                                }
+                                className="w-full flex items-center justify-between gap-2 text-left cursor-pointer"
+                              >
+                                <span className="text-[11px] text-[var(--text-secondary)] truncate">
+                                  <span className="font-bold text-[#2563EB]">Prompt: </span>
+                                  {promptInfo.previewSnippet}
+                                </span>
+                                <span className="text-[10px] font-bold text-[#2563EB] flex items-center gap-0.5 shrink-0">
+                                  {isPromptExpanded ? (
+                                    <>
+                                      <span>Hide</span>
+                                      <ChevronUp className="w-3 h-3" />
+                                    </>
+                                  ) : (
+                                    <>
+                                      <span>View</span>
+                                      <ChevronDown className="w-3 h-3" />
+                                    </>
+                                  )}
+                                </span>
+                              </button>
+                              {isPromptExpanded && (
+                                <div className="pt-1.5 border-t border-[var(--border-color)] space-y-2 animate-fadeIn">
+                                  {promptInfo.scheduleName && (
+                                    <span className="inline-block text-[10px] font-bold px-2 py-0.5 rounded bg-[#2563EB]/10 text-[#2563EB]">
+                                      Auto-Pilot: {promptInfo.scheduleName}
+                                    </span>
+                                  )}
+                                  <p className="text-[11px] text-[var(--text-primary)] whitespace-pre-wrap leading-relaxed break-words">
+                                    {promptInfo.cleanPrompt}
+                                  </p>
+                                  <div className="flex items-center gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        navigator.clipboard.writeText(promptInfo.cleanPrompt);
+                                        toast.success('Prompt copied!');
+                                      }}
+                                      className="text-[10px] font-bold px-2 py-1 rounded-lg bg-[var(--bg-card)] border border-[var(--border-color)] text-[var(--text-primary)] hover:border-[#2563EB]/40 cursor-pointer flex items-center gap-1"
+                                    >
+                                      <Copy className="w-3 h-3" /> Copy Prompt
+                                    </button>
+                                    <Link
+                                      href={`/composer?prompt=${encodeURIComponent(promptInfo.cleanPrompt)}`}
+                                      className="text-[10px] font-bold px-2 py-1 rounded-lg bg-[#2563EB]/10 text-[#2563EB] hover:bg-[#2563EB]/15"
+                                    >
+                                      Reuse in Composer
+                                    </Link>
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          )}
                           <div className="flex items-center justify-between gap-2 pt-1 flex-wrap">
                             <span className="text-[11px] text-[var(--text-secondary)] font-medium flex items-center gap-1">
                               <Clock className="h-3.5 w-3.5" />
@@ -1014,6 +1095,62 @@ export default function PostsPage() {
                     </div>
                   )}
                 </div>
+
+                {/* Collapsible Prompt Given Section (hidden in full until clicked) */}
+                {(() => {
+                  const modalPrompt = extractReadablePromptInfo(selectedPost.aiPrompt);
+                  if (!modalPrompt.hasPrompt) return null;
+                  return (
+                    <div className="bg-[var(--bg-input)] border border-[var(--border-color)] rounded-2xl overflow-hidden">
+                      <button
+                        type="button"
+                        onClick={() => setDrawerPromptExpanded((prev) => !prev)}
+                        className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-card)]/40 transition-colors cursor-pointer"
+                      >
+                        <div className="min-w-0">
+                          <span className="text-[10px] text-[#2563EB] font-bold uppercase tracking-wider block">
+                            Prompt Given {modalPrompt.scheduleName ? `· ${modalPrompt.scheduleName}` : ''}
+                          </span>
+                          {!drawerPromptExpanded && (
+                            <p className="text-xs text-[var(--text-secondary)] truncate mt-0.5">
+                              {modalPrompt.previewSnippet}
+                            </p>
+                          )}
+                        </div>
+                        <span className="text-[11px] font-bold text-[#2563EB] flex items-center gap-1 shrink-0">
+                          {drawerPromptExpanded ? 'Hide Full Prompt' : 'Click to Expand'}
+                          {drawerPromptExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                        </span>
+                      </button>
+
+                      {drawerPromptExpanded && (
+                        <div className="px-4 pb-3.5 pt-2 border-t border-[var(--border-color)] space-y-2.5 animate-fadeIn">
+                          <p className="text-xs text-[var(--text-primary)] whitespace-pre-wrap leading-relaxed break-words">
+                            {modalPrompt.cleanPrompt}
+                          </p>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard.writeText(modalPrompt.cleanPrompt);
+                                toast.success('Prompt copied!');
+                              }}
+                              className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-[var(--bg-card)] border border-[var(--border-color)] text-[var(--text-primary)] cursor-pointer flex items-center gap-1"
+                            >
+                              <Copy className="w-3 h-3" /> Copy
+                            </button>
+                            <Link
+                              href={`/composer?prompt=${encodeURIComponent(modalPrompt.cleanPrompt)}`}
+                              className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-[#2563EB]/10 text-[#2563EB] hover:bg-[#2563EB]/15"
+                            >
+                              Reuse Prompt in Composer
+                            </Link>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 {/* Post Content Display (Multi-Platform Tabs or Plain Text) */}
                 <div className="space-y-2">

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   resolveUploadedMediaType,
   shouldDeleteInsteadOfCancel,
+  extractReadablePromptInfo,
 } from '../../src/utils/postHelpers.ts';
 
 describe('Posts Helpers Unit Tests', () => {
@@ -27,5 +28,22 @@ describe('Posts Helpers Unit Tests', () => {
     assert.strictEqual(shouldDeleteInsteadOfCancel('FAILED'), true);
     assert.strictEqual(shouldDeleteInsteadOfCancel('PARTIALLY_PUBLISHED'), true);
     assert.strictEqual(shouldDeleteInsteadOfCancel('PUBLISHED'), true);
+  });
+
+  it('extractReadablePromptInfo extracts clean prompt and schedule name while stripping internal flags', () => {
+    const emptyFlagsOnly = extractReadablePromptInfo('FirstComment:Hi AutoLike:true');
+    assert.strictEqual(emptyFlagsOnly.hasPrompt, false);
+
+    const sched = extractReadablePromptInfo(
+      'Scheduled Dispatcher: Daily Founder Insights - Share one real engineering trade-off from our API rate limiter migration FirstComment:Check repo AutoLike:true'
+    );
+    assert.strictEqual(sched.hasPrompt, true);
+    assert.strictEqual(sched.scheduleName, 'Daily Founder Insights');
+    assert.strictEqual(
+      sched.cleanPrompt,
+      'Share one real engineering trade-off from our API rate limiter migration'
+    );
+    assert.ok(sched.previewSnippet.length <= 69);
+    assert.ok(sched.previewSnippet.endsWith('…'));
   });
 });

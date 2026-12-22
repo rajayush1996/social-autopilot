@@ -60,6 +60,20 @@ describe('AI Service & OmniBrain Unit Tests', () => {
     assert.strictEqual(cleanResult.directives.length, 0);
   });
 
+  it('should flag fictional "Sarah and Jack" Hallmark startup parables via auditAiSlopSignals', () => {
+    const fictionalDraft =
+      'In the midst of launching their eco-friendly packaging startup, Sarah and Jack faced a staggering setback: their primary supplier abruptly shut down operations.';
+    const result = auditAiSlopSignals(fictionalDraft, {
+      platform: 'LINKEDIN',
+      emojiDensity: 'MINIMAL',
+      hashtagCount: 'NONE',
+      isParagraphs: true,
+    });
+
+    assert.strictEqual(result.isAiSloppy, true);
+    assert.ok(result.directives.some((d) => d.includes('ANTI-FICTION MANDATE')));
+  });
+
   it('should generate platform-tailored fallback content tagged with OmniBrain engine', async () => {
     const result = await generatePostContent({
       prompt: 'Launching Social Media Autopilot features',

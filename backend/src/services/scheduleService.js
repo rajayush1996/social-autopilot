@@ -39,8 +39,8 @@ export function buildScheduleDiversityPrompt({ context = '', allExcludedBrands =
 
   if (isCaseStudyContext) {
     return allExcludedBrands.length
-      ? `STRICT ANTI-REPETITION MANDATE:\n1. ALREADY COVERED COMPANIES/PRODUCTS (DO NOT REPEAT): ${allExcludedBrands.join(', ')}\n2. Pick a DIFFERENT real-world company or angle matching the user's topic.${hookList.length ? `\n3. AVOID REUSING OPENERS: ${hookList.join(' | ')}` : ''}`
-      : 'DIVERSITY MANDATE: Pick a fresh company or product breakdown angle tailored to the user context.';
+      ? `STRICT ANTI-REPETITION & REAL-COMPANY MANDATE:\n1. ALREADY COVERED COMPANIES/PRODUCTS (DO NOT REPEAT): ${allExcludedBrands.join(', ')}\n2. Pick a DIFFERENT real, explicitly named company & founder matching the user's topic (NEVER invent fictional people like "Sarah and Jack" or unnamed startups).${hookList.length ? `\n3. AVOID REUSING OPENERS: ${hookList.join(' | ')}` : ''}`
+      : 'DIVERSITY & REAL-COMPANY MANDATE: Pick a real, explicitly named company/founder breakdown tailored to the user context. NEVER invent fictional placeholder stories or nameless startups.';
   }
 
   const lines = [

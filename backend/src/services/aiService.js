@@ -45,6 +45,14 @@ export const AI_CLICHE_PATTERNS = [
   /\bagree\?\s*$/im,
 ];
 
+export const FICTIONAL_PARABLE_PATTERNS = [
+  /\b(?:sarah|emily|maya|john|david|lisa|rachel|alex)\s+and\s+(?:jack|tom|mark|sarah|alex|emma|ben|mike)\b/i,
+  /\bin the midst of launching (?:their|a)\b/i,
+  /\btheir primary supplier abruptly shut down\b/i,
+  /\ba small (?:eco-friendly|coffee|bakery|packaging|tech) startup\b/i,
+  /\binstead of panicking, they decided to pivot\b/i,
+];
+
 /**
  * Resolve natural defaults per platform so automated LinkedIn posts avoid
  * bot-like multi-emoji / 5-hashtag footprints unless explicitly requested.
@@ -135,6 +143,15 @@ export function auditAiSlopSignals(
     directives.push(
       `ANTI-CLICHÉ MANDATE: Remove recognizable AI phrases (${matchedClichés.join(', ')}). Rewrite directly like a candid human practitioner without schoolteacher preachiness or fake engagement bait.`
     );
+  }
+
+  for (const fPattern of FICTIONAL_PARABLE_PATTERNS) {
+    if (fPattern.test(draft)) {
+      directives.push(
+        'ANTI-FICTION MANDATE: Remove invented Hallmark-style fictional characters/startups (e.g. "Sarah and Jack", unnamed "eco-friendly startup"). Rewrite using either ONE real, explicitly named company/founder from verified history OR a grounded first-person ("I / We") builder perspective.'
+      );
+      break;
+    }
   }
 
   const upperEmoji = (emojiDensity || 'BALANCED').toUpperCase();
@@ -431,8 +448,8 @@ CRITICAL SYNTHESIS INSTRUCTIONS:
    - If Topic Domain is SPIRITUAL_DEVOTIONAL: Write a profound, respectful, and uplifting reflection celebrating the mantra, deity, spiritual philosophy, or mindfulness practice. Focus on inner peace, stillness amid chaos, resilience, and personal grounding. NEVER treat spiritual mantras or deities as a tech startup, app, or SaaS company! Never invent fake companies, fake founders, or fake website links!
    - If Topic Domain is CULTURE_FESTIVAL: Write a warm, festive, and inspiring celebration post with good wishes and cultural depth.
    - If Topic Domain is MOTIVATION_WELLNESS: Focus on genuine daily discipline, mindset shifts, and actionable growth habits.
-   - If Topic Domain is PRODUCT_CASE_STUDY: Break down ${intentMeta.primarySubject} with an authentic, fresh perspective. Focus on the counter-intuitive execution choice, surprising architectural or growth insight, or why conventional wisdom failed. NEVER default to cliché templates.
-   - If Topic Domain is BUSINESS_INSIGHT / GENERAL_INSIGHT: Deliver high-signal, practical practitioner insights.
+   - If Topic Domain is PRODUCT_CASE_STUDY: Write ONLY about a **real, explicitly named company, founder, and real product/event** (e.g. Stripe, Figma, Airbnb, Linear, Shopify, Razorpay, Canva, or the exact company named in the prompt). NEVER invent fictional Hallmark characters like "Sarah and Jack" or nameless companies ("an eco-friendly packaging startup"). If no specific company is named and you are sharing a general startup lesson, pick ONE famous real-world named startup story with concrete verifiable facts OR write in genuine first-person builder voice ("I / We").
+   - If Topic Domain is BUSINESS_INSIGHT / GENERAL_INSIGHT: Deliver high-signal, practical practitioner insights. NEVER invent fictional third-person characters ("Sarah", "John", "Maya") to teach a lesson.
 3. NO FAKE URLS OR HALLUCINATED APPS: Never invent or hallucinate fake website links (like www.omnamahshivaye.com). Only include a website link if the user explicitly provided a URL in their prompt or if it is an established, real-world company in a case study.
 4. HOOK: Open cleanly with a specific first line matching "${hookStyle.name}" that matches the tone (${tone}) without robotic opener clichés.
 5. NATURAL BURSTINESS & RHYTHM: Vary paragraph lengths organically (mix crisp 1-sentence lines with natural 2-4 sentence thoughts instead of symmetric cookie-cutter blocks).
