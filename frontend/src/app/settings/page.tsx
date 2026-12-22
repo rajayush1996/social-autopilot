@@ -25,6 +25,7 @@ import LoadingScreen from '@/components/LoadingScreen';
 import { getReviewPipelineNarrative } from '@/utils/date';
 import { getErrorMessage } from '@/utils/errorHelpers';
 import OnboardingModal, { PERSONAS, NICHES, INTENTS, buildBrandVoiceNarrative } from '@/components/OnboardingModal';
+import { inferBrandSelectionsFromContext, updateBrandNameInNarrative } from '@/utils/brandVoiceHelpers';
 
 export default function AutopilotSettingsPage() {
   const [user, setUser] = useState<User | null>(null);
@@ -58,6 +59,10 @@ export default function AutopilotSettingsPage() {
         setUser(u);
         setAutopilotEnabled(u.autopilotEnabled);
         setBrandContext(u.brandContext || '');
+        const inferred = inferBrandSelectionsFromContext(u.brandContext);
+        setSelectedPersona(inferred.personaId);
+        setSelectedNiche(inferred.nicheId);
+        setSelectedIntent(inferred.intentId);
       }
       if (schedRes && schedRes.schedules && schedRes.schedules.length > 0) {
         const firstSched = schedRes.schedules[0];
@@ -86,15 +91,15 @@ export default function AutopilotSettingsPage() {
       // 1. Update Brand Context (Universal for Single Post & Autopilot)
       await ApiService.updateAutopilotSettings({
         userId: 'me',
-        brandContext,
+        brandContext: brandContext.trim(),
       });
 
-      // 2. Update User Brand Name & Logo Avatar if modified
+      // 2. Update User Brand Name & Logo Avatar cleanly
       if (user) {
         await ApiService.updateUserProfile({
-          name: user.name || undefined,
-          avatarUrl: user.avatarUrl || undefined,
-        }).catch(() => {});
+          name: (user.name || '').trim(),
+          avatarUrl: user.avatarUrl ? user.avatarUrl.trim() : '',
+        });
       }
 
       toast.success('Brand voice saved. Now active across Composer and Auto-Pilot.');
@@ -208,7 +213,13 @@ export default function AutopilotSettingsPage() {
                   <input
                     type="text"
                     value={user?.name || ''}
-                    onChange={(e) => setUser(user ? { ...user, name: e.target.value } : null)}
+                    onChange={(e) => {
+                      const nextName = e.target.value;
+                      setUser((prev) => (prev ? { ...prev, name: nextName } : null));
+                      if (brandContext.trim()) {
+                        setBrandContext((prev) => updateBrandNameInNarrative(prev, nextName));
+                      }
+                    }}
                     placeholder="e.g. Ayush Raj"
                     className="min-h-[44px] w-full bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl px-3.5 py-2.5 text-base md:text-xs text-[var(--text-primary)] font-medium focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
@@ -597,7 +608,13 @@ export default function AutopilotSettingsPage() {
         onClose={() => setShowWizardModal(false)}
         onSaved={(newCtx, newName) => {
           setBrandContext(newCtx);
-          if (newName) setUser((prev) => (prev ? { ...prev, name: newName } : null));
+          const inferred = inferBrandSelectionsFromContext(newCtx);
+          setSelectedPersona(inferred.personaId);
+          setSelectedNiche(inferred.nicheId);
+          setSelectedIntent(inferred.intentId);
+          if (newName !== undefined) {
+            setUser((prev) => (prev ? { ...prev, name: newName || prev.name, brandContext: newCtx } : null));
+          }
           fetchAutopilotProfile();
         }}
         initialBrandContext={brandContext}

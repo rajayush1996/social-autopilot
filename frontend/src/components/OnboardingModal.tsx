@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { 
   Sparkles, 
@@ -18,6 +18,16 @@ import ApiService from '@/services/apiService';
 import { useToast } from '@/context/ToastContext';
 import { useIsClient } from '@/utils/useIsClient';
 import { getErrorMessage } from '@/utils/errorHelpers';
+import {
+  PERSONAS,
+  NICHES,
+  INTENTS,
+  buildBrandVoiceNarrative,
+  inferBrandSelectionsFromContext,
+  updateBrandNameInNarrative,
+} from '@/utils/brandVoiceHelpers';
+
+export { PERSONAS, NICHES, INTENTS, buildBrandVoiceNarrative };
 
 export interface OnboardingModalProps {
   isOpen: boolean;
@@ -25,54 +35,6 @@ export interface OnboardingModalProps {
   onSaved: (newBrandContext: string, newName?: string) => void;
   initialBrandContext?: string;
   initialName?: string;
-}
-
-export const PERSONAS = [
-  { id: 'FOUNDER', label: 'Founder / Builder', icon: '👨‍💻', desc: 'Building software, startups, or digital products' },
-  { id: 'CREATOR', label: 'Content Creator', icon: '🎨', desc: 'Growing an audience & sharing ideas' },
-  { id: 'SPIRITUAL', label: 'Spiritual / Mindfulness Guide', icon: '🧘', desc: 'Sharing inner peace, meditation & sacred wisdom' },
-  { id: 'FITNESS', label: 'Fitness & Wellness Coach', icon: '⚡', desc: 'Workouts, healthy habits & physical vitality' },
-  { id: 'BUSINESS', label: 'Agency / Business Brand', icon: '💼', desc: 'B2B services, client growth & enterprise scale' },
-  { id: 'PROFESSIONAL', label: 'Industry Thought Leader', icon: '👔', desc: 'Strategic insights, leadership & career advice' },
-];
-
-export const NICHES = [
-  { id: 'TECH_SAAS', label: 'Tech & SaaS', icon: '🚀', defaultSnippet: 'SaaS automation workflows, tech innovations, developer tools, and product growth.' },
-  { id: 'SPIRITUAL', label: 'Spiritual & Mindfulness', icon: '🕉️', defaultSnippet: 'Daily spiritual reflections, sacred mantra insights, meditation, and inner peace grounding.' },
-  { id: 'FITNESS', label: 'Health & Fitness', icon: '⚡', defaultSnippet: 'Daily workout discipline, fitness habits, nutrition, and mental resilience.' },
-  { id: 'BUSINESS', label: 'Business & Startups', icon: '💼', defaultSnippet: 'Business growth, founder lessons, customer problem-solving, and market strategies.' },
-  { id: 'EDUCATION', label: 'Education & Career', icon: '📚', defaultSnippet: 'Career roadmaps, professional skill development, practical advice, and interview frameworks.' },
-  { id: 'DESIGN', label: 'Design & Creative', icon: '🎨', defaultSnippet: 'UI/UX design, visual storytelling, creative aesthetics, and design thinking principles.' },
-  { id: 'COMMERCE', label: 'E-Commerce & Retail', icon: '🛍️', defaultSnippet: 'D2C brand building, customer experience, product launches, and retail trends.' },
-  { id: 'CUSTOM', label: 'Custom Field', icon: '✍️', defaultSnippet: 'Specialized niche insights and community-focused value.' },
-];
-
-export const INTENTS = [
-  { id: 'VIRAL', label: 'High Virality & Growth', icon: '📈', desc: 'Scroll-stopping hooks, relatable hot takes, and comment engagement' },
-  { id: 'AUTHORITY', label: 'Deep Authority & Teardowns', icon: '🎯', desc: 'Forensic breakdowns, metrics, frameworks, and actionable case studies' },
-  { id: 'INSPIRATIONAL', label: 'Mindful & Heartfelt Reflection', icon: '🙏', desc: 'Soulful wisdom, peace, gratitude, and transformational inspiration' },
-  { id: 'ACTIONABLE', label: 'Actionable Step-by-Step Guides', icon: '💡', desc: 'Practical checklists, how-to blueprints, and implementation tips' },
-];
-
-export function buildBrandVoiceNarrative(personaId: string, nicheId: string, intentId: string, brandName: string): string {
-  const niche = NICHES.find(n => n.id === nicheId) || NICHES[0];
-  const intent = INTENTS.find(i => i.id === intentId) || INTENTS[0];
-  const nameLabel = brandName ? `For "${brandName}": ` : '';
-
-  if (nicheId === 'SPIRITUAL') {
-    return `${nameLabel}Heartfelt spiritual reflections, sacred mantras, meditation wisdom, and inner peace grounding. We connect seekers with tranquility and resilience amidst the chaos of daily life. Tone is warm, reverent, peaceful, and universally inspiring.`;
-  }
-  if (nicheId === 'FITNESS') {
-    return `${nameLabel}Actionable fitness routines, daily habit discipline, nutrition principles, and mental toughness. We empower health enthusiasts to stay consistent and energized. Tone is high-energy, motivating, and practical.`;
-  }
-  if (nicheId === 'TECH_SAAS') {
-    return `${nameLabel}Modern software workflows, developer productivity, product teardowns, and engineering best practices. We help tech builders eliminate bottlenecks and build high-scale solutions. Tone is authoritative, insightful, and clear.`;
-  }
-  if (nicheId === 'BUSINESS') {
-    return `${nameLabel}Real-world business strategies, founder playbooks, customer friction solving, and sustainable revenue growth. Tone is strategic, data-driven, and actionable.`;
-  }
-
-  return `${nameLabel}${niche.defaultSnippet} Focused on ${intent.desc.toLowerCase()}. Tone is authentic, high-signal, and value-packed.`;
 }
 
 export default function OnboardingModal({
@@ -87,51 +49,54 @@ export default function OnboardingModal({
   const [selectedIntent, setSelectedIntent] = useState('VIRAL');
   const [brandName, setBrandName] = useState(initialName);
   const [customContext, setCustomContext] = useState(initialBrandContext);
-  const [isEditingManually, setIsEditingManually] = useState(false);
+  const [hasManualTextareaEdit, setHasManualTextareaEdit] = useState(false);
   const [saving, setSaving] = useState(false);
+  const wasOpenRef = useRef(false);
   const mounted = useIsClient();
   const toast = useToast();
 
-  // On initial mount or open, auto-derive or keep existing
+  // Initialize fields strictly when transitioning from closed -> open so edits inside the modal are never overwritten.
   useEffect(() => {
-    queueMicrotask(() => {
-      if (initialBrandContext && initialBrandContext.trim()) {
-        setCustomContext(initialBrandContext);
-        setIsEditingManually(true);
-        if (/shiva|mahadev|spiritual|om|mantra|peace|meditat/i.test(initialBrandContext)) {
-          setSelectedNiche('SPIRITUAL');
-          setSelectedPersona('SPIRITUAL');
-          setSelectedIntent('INSPIRATIONAL');
-        } else if (/fitness|workout|gym|health/i.test(initialBrandContext)) {
-          setSelectedNiche('FITNESS');
-          setSelectedPersona('FITNESS');
-        } else if (/saas|software|tech|developer|code/i.test(initialBrandContext)) {
-          setSelectedNiche('TECH_SAAS');
+    if (isOpen && !wasOpenRef.current) {
+      wasOpenRef.current = true;
+      queueMicrotask(() => {
+        setBrandName(initialName || '');
+        setHasManualTextareaEdit(false);
+        const inferred = inferBrandSelectionsFromContext(initialBrandContext);
+        setSelectedPersona(inferred.personaId);
+        setSelectedNiche(inferred.nicheId);
+        setSelectedIntent(inferred.intentId);
+
+        if (initialBrandContext && initialBrandContext.trim()) {
+          setCustomContext(initialBrandContext);
+        } else {
+          setCustomContext(
+            buildBrandVoiceNarrative(inferred.personaId, inferred.nicheId, inferred.intentId, initialName || '')
+          );
         }
-      } else {
-        const generated = buildBrandVoiceNarrative(selectedPersona, selectedNiche, selectedIntent, brandName);
-        setCustomContext(generated);
-      }
-    });
-  }, [isOpen, initialBrandContext, selectedPersona, selectedNiche, selectedIntent, brandName]);
+      });
+    } else if (!isOpen) {
+      wasOpenRef.current = false;
+    }
+  }, [isOpen, initialBrandContext, initialName]);
 
   const handlePersonaChange = (pId: string) => {
     setSelectedPersona(pId);
-    if (!isEditingManually) {
+    if (!hasManualTextareaEdit) {
       setCustomContext(buildBrandVoiceNarrative(pId, selectedNiche, selectedIntent, brandName));
     }
   };
 
   const handleNicheChange = (nId: string) => {
     setSelectedNiche(nId);
-    if (!isEditingManually) {
+    if (!hasManualTextareaEdit) {
       setCustomContext(buildBrandVoiceNarrative(selectedPersona, nId, selectedIntent, brandName));
     }
   };
 
   const handleIntentChange = (iId: string) => {
     setSelectedIntent(iId);
-    if (!isEditingManually) {
+    if (!hasManualTextareaEdit) {
       setCustomContext(buildBrandVoiceNarrative(selectedPersona, selectedNiche, iId, brandName));
     }
   };
@@ -139,7 +104,7 @@ export default function OnboardingModal({
   const handleRegenerateVoice = () => {
     const generated = buildBrandVoiceNarrative(selectedPersona, selectedNiche, selectedIntent, brandName);
     setCustomContext(generated);
-    setIsEditingManually(false);
+    setHasManualTextareaEdit(false);
     toast.info('Regenerated brand voice draft based on selected chips!');
   };
 
@@ -218,7 +183,13 @@ export default function OnboardingModal({
             <input
               type="text"
               value={brandName}
-              onChange={(e) => setBrandName(e.target.value)}
+              onChange={(e) => {
+                const nextName = e.target.value;
+                setBrandName(nextName);
+                if (!hasManualTextareaEdit && customContext.trim()) {
+                  setCustomContext((prev) => updateBrandNameInNarrative(prev, nextName));
+                }
+              }}
               placeholder="e.g. Ayush Raj, Mindful Mornings, OmniSync, FitPulse..."
               className="w-full bg-[var(--bg-input)] border border-[var(--border-color)] rounded-xl px-4 py-2.5 text-xs text-[var(--text-primary)] font-semibold focus:outline-none focus:border-[#2563EB]"
             />
@@ -330,7 +301,7 @@ export default function OnboardingModal({
               value={customContext}
               onChange={(e) => {
                 setCustomContext(e.target.value);
-                setIsEditingManually(true);
+                setHasManualTextareaEdit(true);
               }}
               rows={3}
               placeholder="Edit or describe your brand voice, offerings, or topics freely..."

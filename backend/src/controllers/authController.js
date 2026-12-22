@@ -197,7 +197,7 @@ export const updateUserRole = catchAsync(async (req, res) => {
  */
 export const updateUserProfile = catchAsync(async (req, res) => {
   const userId = req.user.id;
-  const { name, phoneNumber, bio, dateOfBirth, avatarUrl } = req.body;
+  const { name, phoneNumber, bio, dateOfBirth, avatarUrl, brandContext } = req.body;
 
   let parsedDob = undefined;
   if (dateOfBirth) {
@@ -215,7 +215,8 @@ export const updateUserProfile = catchAsync(async (req, res) => {
     ...(phoneNumber !== undefined && { phoneNumber }),
     ...(bio !== undefined && { bio }),
     ...(parsedDob && { dateOfBirth: parsedDob }),
-    ...(avatarUrl !== undefined && { avatarUrl }),
+    ...(avatarUrl !== undefined && { avatarUrl: avatarUrl || null }),
+    ...(brandContext !== undefined && { brandContext }),
     uniqueId,
   });
 

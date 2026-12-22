@@ -1,4 +1,4 @@
-import { Post } from '@/lib/api';
+import type { Post } from '@/lib/api';
 
 export interface PostScoreBreakdown {
   hookCuriosity: number; // 0-100
