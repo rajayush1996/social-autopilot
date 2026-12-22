@@ -4,10 +4,38 @@ import JSZip from 'jszip';
 import sharp from 'sharp';
 import DocumentScannerService, {
   validateScannerFile,
+  extractTextFromPdfBuffer,
   extractTextFromPptxBuffer,
   scanDocuments,
 } from '../../src/services/ai/documentScannerService.js';
+import { ensurePdfJsRuntimePolyfills } from '../../src/utils/pdfRuntimePolyfill.js';
 import { scanScheduleDocuments } from '../../src/controllers/scheduleController.js';
+
+function buildMinimalPdfBuffer(lineText) {
+  const escaped = String(lineText).replace(/([()\\])/g, '\\$1');
+  const streamBody = `BT /F1 12 Tf 72 720 Td (${escaped}) Tj ET`;
+  const objects = [
+    '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
+    '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
+    '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>\nendobj\n',
+    `4 0 obj\n<< /Length ${Buffer.byteLength(streamBody, 'utf8')} >>\nstream\n${streamBody}\nendstream\nendobj\n`,
+    '5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n',
+  ];
+
+  let pdf = '%PDF-1.4\n';
+  const offsets = [0];
+  for (const obj of objects) {
+    offsets.push(Buffer.byteLength(pdf, 'utf8'));
+    pdf += obj;
+  }
+  const xrefOffset = Buffer.byteLength(pdf, 'utf8');
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (let i = 1; i <= objects.length; i++) {
+    pdf += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
+  }
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
+  return Buffer.from(pdf, 'utf8');
+}
 
 async function buildMockPptxBuffer() {
   const zip = new JSZip();
@@ -159,5 +187,49 @@ describe('OmniBrain Multi-Format DocumentScannerService Unit Tests', () => {
     assert.strictEqual(body.success, true);
     assert.strictEqual(body.data.documents.length, 1);
     assert.strictEqual(body.data.journeyOptions.length, 3);
+  });
+
+  it('polyfills ES2025 Iterator and Set.intersection helpers on Node < 22 and extracts real PDF buffers', async () => {
+    const iterProto = Object.getPrototypeOf(Object.getPrototypeOf([][Symbol.iterator]()));
+    const origIteratorDesc = Object.getOwnPropertyDescriptor(globalThis, 'Iterator');
+    const origIntersectionDesc = Object.getOwnPropertyDescriptor(Set.prototype, 'intersection');
+    const helperNames = ['map', 'filter', 'flatMap', 'take', 'drop', 'toArray', 'forEach', 'some', 'every', 'find', 'reduce', 'join'];
+    const origHelperDescs = Object.fromEntries(
+      helperNames.map((name) => [name, Object.getOwnPropertyDescriptor(iterProto, name)])
+    );
+
+    try {
+      delete globalThis.Iterator;
+      delete Set.prototype.intersection;
+      for (const name of helperNames) {
+        delete iterProto[name];
+      }
+
+      ensurePdfJsRuntimePolyfills();
+
+      assert.ok(globalThis.Iterator && globalThis.Iterator.prototype);
+      assert.strictEqual(typeof Iterator.prototype.join, 'function');
+      assert.deepStrictEqual(
+        new Map([['a', 1], ['b', 2]]).keys().filter((k) => k === 'b').toArray(),
+        ['b']
+      );
+      assert.strictEqual(new Map([['a', 1], ['b', 2]]).values().some((v) => v === 2), true);
+      assert.deepStrictEqual(Array.from(new Set(['x', 'y']).intersection(new Set(['y', 'z']))), ['y']);
+
+      const pdfBuffer = buildMinimalPdfBuffer('OmniSync OmniBrain PDF Extraction Verified');
+      const extracted = await extractTextFromPdfBuffer(pdfBuffer);
+
+      assert.strictEqual(extracted.unitCount, 1);
+      assert.strictEqual(extracted.unitLabel, 'pages');
+      assert.ok(extracted.text.includes('OmniSync OmniBrain PDF Extraction Verified'));
+    } finally {
+      if (origIteratorDesc) Object.defineProperty(globalThis, 'Iterator', origIteratorDesc);
+      if (origIntersectionDesc) Object.defineProperty(Set.prototype, 'intersection', origIntersectionDesc);
+      for (const name of helperNames) {
+        if (origHelperDescs[name]) {
+          Object.defineProperty(iterProto, name, origHelperDescs[name]);
+        }
+      }
+    }
   });
 });

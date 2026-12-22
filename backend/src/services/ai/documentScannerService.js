@@ -1,3 +1,5 @@
+import '../../utils/pdfRuntimePolyfill.js';
+import { ensurePdfJsRuntimePolyfills } from '../../utils/pdfRuntimePolyfill.js';
 import crypto from 'crypto';
 import path from 'path';
 import OpenAI from 'openai';
@@ -200,7 +202,8 @@ async function extractTextFromDocxBuffer(buffer, ext) {
   };
 }
 
-async function extractTextFromPdfBuffer(buffer) {
+export async function extractTextFromPdfBuffer(buffer) {
+  ensurePdfJsRuntimePolyfills();
   const uint8 = new Uint8Array(buffer);
   const { totalPages, text: pages } = await extractText(uint8, { mergePages: false });
   const pageList = Array.isArray(pages) ? pages : [String(pages || '')];
@@ -726,6 +729,7 @@ export async function scanDocuments({ files = [], prompt = '', userId = null, on
 export const DocumentScannerService = {
   validateScannerFile,
   computeFileHash,
+  extractTextFromPdfBuffer,
   extractTextFromPptxBuffer,
   buildDeterministicKnowledgeAtoms,
   scanDocuments,
