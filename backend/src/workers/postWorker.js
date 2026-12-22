@@ -366,10 +366,10 @@ export async function processPostPublishing(postId) {
                 } else {
                   let firstCommentText = engagementPrefs.firstCommentText;
 
-                  // Shield 2: AI Contextual Unique Comment (Prevents repetitive spam flagging)
+                  // Shield 2: AI Contextual Unique Comment (uses published postContent, never raw internal flags)
                   if (!firstCommentText) {
                     try {
-                      firstCommentText = await generateSmartFirstComment({ postContent: platformCaption, topic: post.aiPrompt, platform });
+                      firstCommentText = await generateSmartFirstComment({ postContent: platformCaption, topic: '', platform });
                     } catch (cgErr) {
                       logger.warn(`[BullMQ Worker] Smart comment generation warning: ${cgErr.message}`);
                     }

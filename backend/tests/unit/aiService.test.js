@@ -74,15 +74,17 @@ describe('AI Service & OmniBrain Unit Tests', () => {
     assert.ok(result.content && result.content.length > 0, 'Instagram content should be present');
   });
 
-  it('should generate natural first comment without hashtag spam', async () => {
+  it('should generate natural first comment grounded in postContent without leaking AutoLike metadata', async () => {
     const comment = await generateSmartFirstComment({
-      postContent: 'Sharing our latest backend scheduling architecture lessons.',
-      topic: 'Backend architecture',
+      postContent: 'Sharing our latest backend scheduling architecture lessons and queue reliability metrics.',
+      topic: 'FirstComment:Read notes AutoLike:true',
       platform: 'LINKEDIN',
     });
 
     assert.ok(comment && comment.length > 10);
     assert.strictEqual(/(^|\s)#\w+/.test(comment), false, 'LinkedIn first comment should not end with hashtag spam');
+    assert.strictEqual(/\bautolike\b/i.test(comment), false, 'First comment must never echo AutoLike flag');
+    assert.strictEqual(/thanks for engaging/i.test(comment), false, 'First comment must never pretend people already engaged');
   });
 
   it('should build Voice DNA and Active Journey directives for authentic phase-aware prompts', () => {

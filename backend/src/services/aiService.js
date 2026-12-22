@@ -885,6 +885,10 @@ function extractCoreThought(text) {
   let cleaned = sanitizePromptInstruction(text);
   // Strip any existing [PROMPT DIRECTIVE] blocks to prevent recursive duplication
   cleaned = cleaned.replace(/\n*\[PROMPT DIRECTIVE\]:[\s\S]*/gi, '').trim();
+  // Strip internal worker metadata flags (AutoLike:true, FirstComment:..., Scheduled Dispatcher:)
+  cleaned = cleaned.replace(/FirstComment:\s*[\s\S]*?(?=\s+AutoLike:|$)/gi, '').trim();
+  cleaned = cleaned.replace(/\bAutoLike\s*:\s*(?:true|false)\b/gi, '').trim();
+  cleaned = cleaned.replace(/^Scheduled Dispatcher:\s*[^-\n]*(?:-\s*)?/gi, '').trim();
   
   // Strip outer quotes and common template prefixes/headers
   cleaned = cleaned.replace(/^💡\s*/gi, '');
@@ -1094,7 +1098,10 @@ Return ONLY valid JSON matching this schema:
  * Reads the post content/topic and generates a relevant first comment (key takeaway, discussion question, or product link CTA).
  */
 export async function generateSmartFirstComment({ postContent, topic = '', platform = 'LINKEDIN' }) {
-  const cleanTopic = extractCoreThought(topic || postContent || 'Innovation');
+  const cleanPostContent = extractCoreThought(postContent);
+  const cleanTopic = extractCoreThought(topic);
+  // Always prioritize the real published post body over internal prompt metadata
+  const contextForComment = cleanPostContent || cleanTopic || 'Workflow insights';
   const openai = getOpenAIClient();
 
   if (openai) {
@@ -1104,19 +1111,19 @@ export async function generateSmartFirstComment({ postContent, topic = '', platf
         messages: [
           {
             role: 'system',
-            content: 'Write a natural, human-sounding follow-up comment from the author adding one extra detail, resource note, or specific question. Keep emojis to 0-1 max and zero hashtags so it reads like a real person replying on their own post, never an automated bot.'
+            content: 'Write a brief, natural first comment added by the author right after publishing their post (1-2 crisp sentences). Add one extra detail, nuance, or focused question about the post itself. NEVER thank readers for engaging (nobody has commented yet), NEVER mention internal terms like AutoLike, and keep emojis to 0-1 max with zero hashtags.'
           },
           {
             role: 'user',
-            content: `Post Topic/Content: "${cleanTopic.substring(0, 300)}"\nPlatform: ${platform}`
+            content: `Published Post:\n"${contextForComment.substring(0, 600)}"\nPlatform: ${platform}`
           }
         ],
         max_tokens: 150,
-        temperature: 0.72,
+        temperature: 0.65,
       });
 
       const text = response.choices[0]?.message?.content?.trim();
-      if (text) {
+      if (text && !/\bautolike\b/i.test(text) && !/thanks for engaging/i.test(text)) {
         return convertMarkdownToUnicode(text);
       }
     } catch (err) {
@@ -1125,19 +1132,19 @@ export async function generateSmartFirstComment({ postContent, topic = '', platf
   }
 
   // Fast Rule-Based Fallback (natural voice, zero hashtag spam)
-  const isSpiritual = /shiva|mahadev|om|namah|mantra|krishna|ram|bhagavad|gita|buddha|zen|spiritual|prayer|devot|peace|meditat|mindful|gratitude|soul|karma|temple|universe|god|blessing|divine|sacred/i.test(cleanTopic);
+  const isSpiritual = /shiva|mahadev|om|namah|mantra|krishna|ram|bhagavad|gita|buddha|zen|spiritual|prayer|devot|peace|meditat|mindful|gratitude|soul|karma|temple|universe|god|blessing|divine|sacred/i.test(contextForComment);
   if (isSpiritual) {
     return 'Har Har Mahadev 🙏 May stillness and clarity stay with you through the day.';
   }
-  const isFestival = /diwali|holi|eid|christmas|new year|festiv|celebrat|happy|wishes|congratulat/i.test(cleanTopic);
+  const isFestival = /diwali|holi|eid|christmas|new year|festiv|celebrat|happy|wishes|congratulat/i.test(contextForComment);
   if (isFestival) {
     return 'Wishing everyone warmth and good health on this occasion.';
   }
-  const isMotivational = /motivation|habit|discipline|mindset|fitness|workout|health|resilience|growth mindset|daily routine|morning routine/i.test(cleanTopic);
+  const isMotivational = /motivation|habit|discipline|mindset|fitness|workout|health|resilience|growth mindset|daily routine|morning routine/i.test(contextForComment);
   if (isMotivational) {
     return 'Curious what small daily habit has actually stuck for you long-term.';
   }
-  const isCaseStudy = /product|startup|loom|skyscanner|aircall|clickup|acquisition|tool|saas/i.test(cleanTopic);
+  const isCaseStudy = /product|startup|loom|skyscanner|aircall|clickup|acquisition|tool|saas/i.test(contextForComment);
   if (isCaseStudy) {
     return 'Happy to break down the exact trade-offs or numbers behind any part of this if helpful.';
   }
