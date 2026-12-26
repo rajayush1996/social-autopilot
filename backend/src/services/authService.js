@@ -19,6 +19,45 @@ const JWT_SECRET = config.jwt.secret;
 const JWT_REFRESH_SECRET = config.jwt.refreshSecret;
 const JWT_ACCESS_EXPIRATION = config.jwt.accessExpiration;
 const JWT_REFRESH_EXPIRATION = config.jwt.refreshExpiration;
+const VERIFICATION_TTL_MS = 30 * 60 * 1000; // 30 minutes
+const ALLOWED_AUTH_REDIRECT_ORIGINS = new Set([
+  'https://avenar.in',
+  'https://www.avenar.in',
+  'https://omnisyncapp.com',
+  'https://www.omnisyncapp.com',
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  'http://localhost:3000',
+  'http://127.0.0.1:3000',
+]);
+
+function escapeHtml(value) {
+  return String(value || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function resolveAllowedRedirectBase(rawOrigin) {
+  if (!rawOrigin || typeof rawOrigin !== 'string') return '';
+  try {
+    const parsed = new URL(rawOrigin.trim());
+    const origin = parsed.origin.replace(/\/+$/, '');
+    return ALLOWED_AUTH_REDIRECT_ORIGINS.has(origin) ? origin : '';
+  } catch {
+    return '';
+  }
+}
+
+function isAvenarOrigin(origin) {
+  return /^https?:\/\/(www\.)?avenar\.in$/i.test(origin) || /:(5173|4173)$/i.test(origin);
+}
+
+function getPasswordResetSecret(user) {
+  return `${JWT_SECRET}:reset:${user?.password || ''}`;
+}
 
 /**
  * AuthService (Single Responsibility: All Authentication, JWT Token Management, & OAuth Flow Business Logic)
@@ -470,7 +509,7 @@ export class AuthService {
   /**
    * Register a new user account.
    */
-  static async register({ email, password, name, hostHeader, protocol }) {
+  static async register({ email, password, name, hostHeader, protocol, redirectBaseUrl }) {
     if (!email || !password || !name) {
       throw ApiError.badRequest('Fields "email", "password", and "name" are required.');
     }
@@ -481,7 +520,7 @@ export class AuthService {
     }
 
     const hashedPassword = await bcrypt.hash(password, 10);
-    const expiresAt = Date.now() + 2 * 60 * 1000; // Strictly 2 minutes from now
+    const expiresAt = Date.now() + VERIFICATION_TTL_MS;
     const verificationToken = `${crypto.randomBytes(32).toString('hex')}_${expiresAt}`;
     const uniqueId = `USR-${Math.floor(100000 + Math.random() * 900000)}`;
 
@@ -499,13 +538,19 @@ export class AuthService {
       verificationToken,
     });
 
-    const verificationLink = `${protocol}://${hostHeader || 'localhost:5000'}/api/auth/verify-email?token=${verificationToken}`;
-    logger.info(`[AuthService] 📧 Registration verification link generated for ${email}: ${verificationLink}`);
-    
+    const safeOrigin = resolveAllowedRedirectBase(redirectBaseUrl);
+    const useAvenarFlow = safeOrigin && isAvenarOrigin(safeOrigin);
+    const brandName = useAvenarFlow ? 'Avenar ID' : 'OmniSync';
+    const verificationLink = useAvenarFlow
+      ? `${safeOrigin}/auth/verify-account?token=${encodeURIComponent(verificationToken)}`
+      : `${protocol}://${hostHeader || 'localhost:5000'}/api/auth/verify-email?token=${encodeURIComponent(verificationToken)}`;
+    const safeName = escapeHtml(name || 'Creator');
+    logger.info(`[AuthService] Registration verification link generated for ${email}`);
+
     // Deliver real verification email asynchronously in background with Ultra-Clean Light Theme
     emailService.sendEmail({
       to: email,
-      subject: 'Verify your OmniSync Account',
+      subject: `Verify your ${brandName} Account`,
       html: `
         <!DOCTYPE html>
         <html>
@@ -543,16 +588,15 @@ export class AuthService {
                         Verify your email address
                       </h1>
                       <p style="font-size:14px; line-height:1.6; color:#475569; margin:0 0 20px 0;">
-                        Hi <strong>${name || 'Creator'}</strong>, thanks for joining OmniSync! Please confirm your email address to activate your autonomous workspace:
+                        Hi <strong>${safeName}</strong>, thanks for joining ${brandName}! Please confirm your email address to activate your workspace:
                       </p>
 
-                      <!-- 2-Minute Expiration Security Pill -->
+                      <!-- Expiration Security Pill -->
                       <div style="background-color:#eff6ff; border:1px solid #bfdbfe; border-radius:14px; padding:12px 16px; margin-bottom:24px;">
                         <table border="0" cellspacing="0" cellpadding="0">
                           <tr>
-                            <td valign="top" style="font-size:16px; padding-right:10px;">⏱️</td>
                             <td style="font-size:13px; color:#1e40af; line-height:1.5; font-weight:500;">
-                              <strong style="font-weight:700;">Security Notice:</strong> This verification link is valid for <strong>2 minutes</strong>. If it expires, you can request a new link directly from the app.
+                              <strong style="font-weight:700;">Security Notice:</strong> This verification link is valid for <strong>30 minutes</strong>. If it expires, you can request a new link directly from the app.
                             </td>
                           </tr>
                         </table>
@@ -587,7 +631,7 @@ export class AuthService {
         </body>
         </html>
       `,
-      text: `Welcome to OmniSync! Please confirm your email address within 2 minutes: ${verificationLink}`,
+      text: `Welcome to ${brandName}! Please confirm your email address within 30 minutes: ${verificationLink}`,
       userId: user.id,
       metadata: { type: 'REGISTRATION_VERIFICATION' },
     }).then((res) => {
@@ -603,7 +647,7 @@ export class AuthService {
   /**
    * Resend a fresh 2-minute verification email to an unverified user.
    */
-  static async resendVerification({ email, hostHeader, protocol }) {
+  static async resendVerification({ email, hostHeader, protocol, redirectBaseUrl }) {
     if (!email) {
       throw ApiError.badRequest('Field "email" is required.');
     }
@@ -617,18 +661,24 @@ export class AuthService {
       throw ApiError.badRequest('This account is already verified. Please sign in.');
     }
 
-    const expiresAt = Date.now() + 2 * 60 * 1000; // Strictly 2 minutes from now
+    const expiresAt = Date.now() + VERIFICATION_TTL_MS;
     const verificationToken = `${crypto.randomBytes(32).toString('hex')}_${expiresAt}`;
 
     // Overwrite old token in DB (instantly permanently invalidates the previous link)
     await UserService.updateUserProfile(user.id, { verificationToken });
 
-    const verificationLink = `${protocol}://${hostHeader || 'localhost:5000'}/api/auth/verify-email?token=${verificationToken}`;
-    logger.info(`[AuthService] 📧 Fresh 2-min verification link generated for ${email}: ${verificationLink}`);
+    const safeOrigin = resolveAllowedRedirectBase(redirectBaseUrl);
+    const useAvenarFlow = safeOrigin && isAvenarOrigin(safeOrigin);
+    const brandName = useAvenarFlow ? 'Avenar ID' : 'OmniSync';
+    const verificationLink = useAvenarFlow
+      ? `${safeOrigin}/auth/verify-account?token=${encodeURIComponent(verificationToken)}`
+      : `${protocol}://${hostHeader || 'localhost:5000'}/api/auth/verify-email?token=${encodeURIComponent(verificationToken)}`;
+    const safeName = escapeHtml(user.name || 'Creator');
+    logger.info(`[AuthService] Fresh 30-min verification link generated for ${email}`);
 
     emailService.sendEmail({
       to: email,
-      subject: 'Verify your OmniSync Account (New Link)',
+      subject: `Verify your ${brandName} Account (New Link)`,
       html: `
         <!DOCTYPE html>
         <html>
@@ -666,16 +716,15 @@ export class AuthService {
                         Fresh Verification Link
                       </h1>
                       <p style="font-size:14px; line-height:1.6; color:#475569; margin:0 0 20px 0;">
-                        Hi <strong>${user.name || 'Creator'}</strong>, here is your requested fresh verification link. Please click below to activate your account:
+                        Hi <strong>${safeName}</strong>, here is your requested fresh verification link. Please click below to activate your account:
                       </p>
 
-                      <!-- 2-Minute Expiration Security Pill -->
+                      <!-- Expiration Security Pill -->
                       <div style="background-color:#eff6ff; border:1px solid #bfdbfe; border-radius:14px; padding:12px 16px; margin-bottom:24px;">
                         <table border="0" cellspacing="0" cellpadding="0">
                           <tr>
-                            <td valign="top" style="font-size:16px; padding-right:10px;">⏱️</td>
                             <td style="font-size:13px; color:#1e40af; line-height:1.5; font-weight:500;">
-                              <strong style="font-weight:700;">Security Notice:</strong> This verification link is strictly valid for <strong>2 minutes</strong>. Any previous verification link has been invalidated.
+                              <strong style="font-weight:700;">Security Notice:</strong> This verification link is valid for <strong>30 minutes</strong>. Any previous verification link has been invalidated.
                             </td>
                           </tr>
                         </table>
@@ -710,16 +759,149 @@ export class AuthService {
         </body>
         </html>
       `,
-      text: `Welcome to OmniSync! Your fresh 2-minute verification link is: ${verificationLink}`,
+      text: `Welcome to ${brandName}! Your fresh 30-minute verification link is: ${verificationLink}`,
       userId: user.id,
       metadata: { type: 'RESEND_VERIFICATION' },
     }).then(() => {
-      logger.info(`[AuthService] ✉️ Fresh verification email delivered in background to ${email}`);
+      logger.info(`[AuthService] Fresh verification email delivered in background to ${email}`);
     }).catch((emailErr) => {
-      logger.warn(`[AuthService] ⚠️ Fresh verification email delivery warning: ${emailErr.message}`);
+      logger.warn(`[AuthService] Fresh verification email delivery warning: ${emailErr.message}`);
     });
 
-    return { success: true, message: 'Fresh verification email dispatched successfully. Valid for 2 minutes.' };
+    return { success: true, message: 'Fresh verification email dispatched successfully. Valid for 30 minutes.' };
+  }
+
+  /**
+   * Request a password reset link (stateless, single-use, 15-minute expiry).
+   * Always returns a generic success message to prevent email enumeration.
+   */
+  static async forgotPassword({ email, redirectBaseUrl }) {
+    if (!email || typeof email !== 'string') {
+      throw ApiError.badRequest('Field "email" is required.');
+    }
+
+    const normalizedEmail = email.trim().toLowerCase();
+    const genericResponse = {
+      success: true,
+      message: 'If an account exists for that email, a password reset link has been sent.',
+    };
+
+    const user = await UserService.findUserByEmail(normalizedEmail);
+    if (!user) {
+      return genericResponse;
+    }
+
+    const safeOrigin = resolveAllowedRedirectBase(redirectBaseUrl) || 'https://avenar.in';
+    const useAvenarFlow = isAvenarOrigin(safeOrigin);
+    const brandName = useAvenarFlow ? 'Avenar ID' : 'OmniSync';
+    const resetToken = jwt.sign(
+      { id: user.id, email: user.email, purpose: 'password_reset' },
+      getPasswordResetSecret(user),
+      { expiresIn: '15m' }
+    );
+    const resetPath = useAvenarFlow ? '/auth/reset-password' : '/reset-password';
+    const resetLink = `${safeOrigin}${resetPath}?token=${encodeURIComponent(resetToken)}`;
+    const safeName = escapeHtml(user.name || 'Creator');
+
+    emailService.sendEmail({
+      to: user.email,
+      subject: `Reset your ${brandName} Password`,
+      html: `
+        <!DOCTYPE html>
+        <html>
+        <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1.0">
+          <title>Reset your ${brandName} Password</title>
+        </head>
+        <body style="margin:0; padding:0; background-color:#f8fafc; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; color:#0f172a;">
+          <table width="100%" border="0" cellspacing="0" cellpadding="0" style="background-color:#f8fafc; padding:36px 16px;">
+            <tr>
+              <td align="center">
+                <table width="100%" border="0" cellspacing="0" cellpadding="0" style="max-width:540px; background-color:#ffffff; border:1px solid #e2e8f0; border-radius:24px; overflow:hidden; box-shadow:0 10px 25px -5px rgba(0,0,0,0.04);">
+                  <tr>
+                    <td height="6" style="background:linear-gradient(90deg, #0051FE, #22D3EE);"></td>
+                  </tr>
+                  <tr>
+                    <td style="padding:36px 32px 32px 32px;">
+                      <h1 style="font-size:22px; font-weight:800; color:#0f172a; margin:0 0 10px 0;">
+                        Reset your password
+                      </h1>
+                      <p style="font-size:14px; line-height:1.6; color:#475569; margin:0 0 20px 0;">
+                        Hi <strong>${safeName}</strong>, we received a request to reset your ${brandName} password. Click below to choose a new password:
+                      </p>
+                      <div style="background-color:#eff6ff; border:1px solid #bfdbfe; border-radius:14px; padding:12px 16px; margin-bottom:24px; font-size:13px; color:#1e40af; line-height:1.5;">
+                        <strong>Security Notice:</strong> This single-use link expires in <strong>15 minutes</strong>. If you did not request this, you can safely ignore this email.
+                      </div>
+                      <div style="text-align:center; margin:28px 0;">
+                        <a href="${resetLink}" style="background:linear-gradient(135deg, #0051FE, #0287FE); color:#ffffff; font-size:14px; font-weight:700; text-decoration:none; padding:14px 34px; border-radius:12px; display:inline-block;">
+                          Reset Password
+                        </a>
+                      </div>
+                      <p style="font-size:12px; color:#64748b; line-height:1.6; margin:24px 0 0 0; word-break:break-all;">
+                        Or copy and paste this URL into your browser:<br/>
+                        <a href="${resetLink}" style="color:#0051FE; text-decoration:underline;">${resetLink}</a>
+                      </p>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td style="background-color:#f1f5f9; padding:20px 32px; border-top:1px solid #e2e8f0; text-align:center;">
+                      <p style="font-size:11px; color:#64748b; margin:0;">
+                        © ${new Date().getFullYear()} ${brandName}. All rights reserved.
+                      </p>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+          </table>
+        </body>
+        </html>
+      `,
+      text: `Reset your ${brandName} password (valid 15 minutes, single-use): ${resetLink}`,
+      userId: user.id,
+      metadata: { type: 'PASSWORD_RESET' },
+    }).catch((emailErr) => {
+      logger.warn(`[AuthService] Password reset email warning: ${emailErr.message}`);
+    });
+
+    return genericResponse;
+  }
+
+  /**
+   * Reset user password using a valid single-use reset token.
+   */
+  static async resetPassword({ token, newPassword }) {
+    if (!token || typeof token !== 'string') {
+      throw ApiError.badRequest('Reset token is required.');
+    }
+    if (!newPassword || typeof newPassword !== 'string' || newPassword.length < 6) {
+      throw ApiError.badRequest('Password must be at least 6 characters.');
+    }
+
+    const decoded = jwt.decode(token);
+    if (!decoded || typeof decoded !== 'object' || !decoded.id || decoded.purpose !== 'password_reset') {
+      throw ApiError.badRequest('This password reset link is invalid.');
+    }
+
+    const user = await UserService.findUserById(decoded.id);
+    if (!user) {
+      throw ApiError.badRequest('This password reset link is invalid.');
+    }
+
+    try {
+      jwt.verify(token, getPasswordResetSecret(user), { algorithms: ['HS256'] });
+    } catch {
+      throw ApiError.badRequest('This password reset link has expired or has already been used.');
+    }
+
+    const hashedPassword = await bcrypt.hash(newPassword, 10);
+    await UserService.updateUserProfile(user.id, { password: hashedPassword });
+
+    return {
+      success: true,
+      message: 'Your password has been updated. You can now sign in with your new password.',
+    };
   }
 
   /**

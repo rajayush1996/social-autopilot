@@ -106,13 +106,14 @@ export const disconnectAccount = catchAsync(async (req, res) => {
  * Controller: Register a new user (Thin Handler).
  */
 export const register = catchAsync(async (req, res) => {
-  const { email, password, name } = req.body;
+  const { email, password, name, redirectBaseUrl } = req.body;
   const user = await AuthService.register({
     email,
     password,
     name,
     hostHeader: req.get('host'),
     protocol: req.protocol,
+    redirectBaseUrl: redirectBaseUrl || req.get('origin'),
   });
 
   return successResponse(res, HttpStatus.CREATED, 'Account registered successfully. A verification link has been sent to your email.', { user });
@@ -228,14 +229,15 @@ export const updateUserProfile = catchAsync(async (req, res) => {
  * Controller: Verify User email address (Thin Handler with Ultra-Clean Light Theme).
  */
 export const verifyEmail = catchAsync(async (req, res) => {
-  const { token } = req.query;
+  const { token, format } = req.query;
+  const wantsJson = format === 'json' || String(req.get('accept') || '').includes('application/json');
   const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
 
   if (!token) {
     throw ApiError.badRequest('Verification token is missing.');
   }
 
-  // Check 2-minute token timestamp expiration
+  // Check token timestamp expiration
   let isExpired = false;
   if (typeof token === 'string' && token.includes('_')) {
     const parts = token.split('_');
@@ -248,6 +250,16 @@ export const verifyEmail = catchAsync(async (req, res) => {
   const user = await UserService.findUserByVerificationToken(token);
 
   if (!user || isExpired) {
+    if (wantsJson) {
+      return res.status(HttpStatus.BAD_REQUEST).json({
+        success: false,
+        expired: isExpired,
+        emailVerified: false,
+        error: isExpired
+          ? 'This verification link has expired. Please request a fresh link.'
+          : 'This verification link is invalid or has already been used.',
+      });
+    }
     res.setHeader('Content-Type', 'text/html');
     return res.send(`
       <!DOCTYPE html>
@@ -318,11 +330,11 @@ export const verifyEmail = catchAsync(async (req, res) => {
           <h1>${isExpired ? 'Link Expired' : 'Link Invalid'}</h1>
           <p>
             ${isExpired 
-              ? 'This email verification link was valid for <strong>2 minutes</strong> and has expired.' 
+              ? 'This email verification link was valid for <strong>30 minutes</strong> and has expired.' 
               : 'This verification link is invalid or has already been used.'}
           </p>
           <div class="notice">
-            ⏱️ <strong>Note:</strong> Verification links are limited to 2 minutes for your security. Please log in or request a fresh link.
+            ⏱️ <strong>Note:</strong> Verification links expire after 30 minutes for your security. Please log in or request a fresh link.
           </div>
           <a href="${frontendUrl}/signup" class="btn">Request New Link / Sign In</a>
         </div>
@@ -332,6 +344,13 @@ export const verifyEmail = catchAsync(async (req, res) => {
   }
 
   await UserService.verifyUserEmail(user.id);
+
+  if (wantsJson) {
+    return successResponse(res, HttpStatus.OK, 'Your email has been verified. You can now sign in.', {
+      emailVerified: true,
+      email: user.email,
+    });
+  }
 
   res.setHeader('Content-Type', 'text/html');
   return res.send(`
@@ -412,11 +431,38 @@ export const verifyEmail = catchAsync(async (req, res) => {
  * Controller: Resend Email Verification Token (Thin Handler).
  */
 export const resendVerification = catchAsync(async (req, res) => {
-  const { email } = req.body;
+  const { email, redirectBaseUrl } = req.body;
   const result = await AuthService.resendVerification({
     email,
     hostHeader: req.get('host'),
     protocol: req.protocol,
+    redirectBaseUrl: redirectBaseUrl || req.get('origin'),
+  });
+
+  return successResponse(res, HttpStatus.OK, result.message);
+});
+
+/**
+ * Controller: Request a password reset email link (Thin Handler).
+ */
+export const forgotPassword = catchAsync(async (req, res) => {
+  const { email, redirectBaseUrl } = req.body;
+  const result = await AuthService.forgotPassword({
+    email,
+    redirectBaseUrl: redirectBaseUrl || req.get('origin'),
+  });
+
+  return successResponse(res, HttpStatus.OK, result.message);
+});
+
+/**
+ * Controller: Complete password reset with single-use token (Thin Handler).
+ */
+export const resetPassword = catchAsync(async (req, res) => {
+  const { token, newPassword, password } = req.body;
+  const result = await AuthService.resetPassword({
+    token,
+    newPassword: newPassword || password,
   });
 
   return successResponse(res, HttpStatus.OK, result.message);

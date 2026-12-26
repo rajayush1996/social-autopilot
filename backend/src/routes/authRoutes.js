@@ -16,6 +16,8 @@ import {
   updateUserProfile,
   verifyEmail,
   resendVerification,
+  forgotPassword,
+  resetPassword,
   getPublicPlatformStatus,
   getEngagementSettings,
   saveEngagementSettings,
@@ -118,8 +120,18 @@ router.put('/engagement-settings', authenticateJwt, saveEngagementSettings);
 router.get('/verify-email', verifyEmail);
 
 /**
- * POST /api/auth/resend-verification - Resend fresh 2-minute verification email
+ * POST /api/auth/resend-verification - Resend fresh verification email
  */
 router.post('/resend-verification', authLimiter, resendVerification);
+
+/**
+ * POST /api/auth/forgot-password - Send single-use password reset link via email
+ */
+router.post('/forgot-password', authLimiter, forgotPassword);
+
+/**
+ * POST /api/auth/reset-password - Complete password reset using token
+ */
+router.post('/reset-password', authLimiter, resetPassword);
 
 export default router;
